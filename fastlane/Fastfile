@@ -216,6 +216,26 @@ platform :ios do
     pendiente = app.get_review_submissions(filter: { platform: ios, state: "UNRESOLVED_ISSUES" }, includes: "items").first
     begin
       if pendiente
+        # Como el botón «Volver a enviar»: se marca como resuelto lo que el revisor pidió y se vuelve a enviar
+        c = Spaceship::ConnectAPI.client
+        rc = c.respond_to?(:tunes_request_client) ? c.tunes_request_client : c
+        Spaceship::ConnectAPI::ReviewSubmissionItem.all(review_submission_id: pendiente.id).each do |it|
+          UI.message("ELEMENTO #{it.id[0, 8]}…: estado=#{it.state}")
+          next if %w[READY_FOR_REVIEW ACCEPTED APPROVED].include?(it.state.to_s)
+          begin
+            rc.patch("v1/reviewSubmissionItems/#{it.id}", { data: { type: "reviewSubmissionItems", id: it.id, attributes: { resolved: true } } })
+            UI.success("Elemento marcado como resuelto")
+          rescue StandardError => ex2
+            UI.error("No se pudo marcar como resuelto: #{ex2.message.to_s[0, 400]}")
+          end
+        end
+        Spaceship::ConnectAPI::ReviewSubmissionItem.all(review_submission_id: pendiente.id).each { |it| UI.message("ELEMENTO #{it.id[0, 8]}…: estado=#{it.state}") }
+        8.times do
+          st = Spaceship::ConnectAPI::AppStoreVersion.get(app_store_version_id: version.id).app_version_state
+          UI.message("Estado de la versión: #{st}")
+          break if st.to_s == "READY_FOR_REVIEW"
+          sleep 15
+        end
         UI.message("Reenviando el envío #{pendiente.id[0, 8]}…")
         pendiente.submit_for_review
       else
