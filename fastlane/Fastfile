@@ -226,6 +226,7 @@ platform :ios do
     rescue StandardError => ex
       UI.error("Primer intento: #{ex.message.to_s[0, 400]}")
       info = ex.respond_to?(:error_info) ? ex.error_info : nil
+      UI.error("RESPUESTA: #{info.inspect[0, 4000]}")
       (info.is_a?(Hash) ? (info["errors"] || []) : []).each do |e|
         UI.error("DETALLE: #{e["code"]} · #{e["title"]} · #{e["detail"]}")
         ((e["meta"] || {})["associatedErrors"] || {}).each do |ruta, lista|
