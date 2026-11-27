@@ -160,6 +160,79 @@ platform :ios do
     grupo = app.get_beta_groups.find { |g| g.id == grupo.id } || grupo
     UI.success("ENLACE PÚBLICO: #{grupo.public_link.inspect} · activo: #{grupo.public_link_enabled.inspect}")
   end
+  desc "Versión de la App Store: MODO=ver (solo leer) o MODO=enviar (pega ENLACE en las notas, elige BUILD y reenvía a revisión)"
+  lane :appstore do
+    Spaceship::ConnectAPI.token = Spaceship::ConnectAPI::Token.create(
+      key_id: ENV["ASC_KEY_ID"], issuer_id: ENV["ASC_ISSUER_ID"], filepath: ENV["ASC_KEY_PATH"]
+    )
+    app = Spaceship::ConnectAPI::App.find(APP_ID)
+    UI.user_error!("No se encontró la app") unless app
+    ios = Spaceship::ConnectAPI::Platform::IOS
+    mostrar = lambda do
+      v = app.get_edit_app_store_version(platform: ios)
+      UI.user_error!("No hay una versión editable de iOS") unless v
+      b = begin; v.build && v.build.version; rescue StandardError; nil; end
+      UI.message("VERSIÓN #{v.version_string}: estado=#{v.app_version_state} · compilación=#{b.inspect}")
+      det = v.fetch_app_store_review_detail
+      notas = det&.notes.to_s
+      UI.message("NOTAS: #{notas.length} caracteres · primera línea: #{notas.lines.first.to_s.strip[0, 160]}")
+      UI.message("NOTAS: requiere cuenta de prueba=#{det&.demo_account_required.inspect}")
+      app.get_review_submissions(filter: { platform: ios }, includes: "items").each do |sub|
+        UI.message("ENVÍO A REVISIÓN #{sub.id[0, 8]}…: estado=#{sub.state} · elementos=#{(sub.items || []).length} · enviado=#{sub.submitted_date.inspect}")
+      end
+      [v, det]
+    end
+    version, det = mostrar.call
+    next unless ENV["MODO"] == "enviar"
+
+    # 1. Compilación
+    quiero = ENV["BUILD"].to_s
+    actual = begin; version.build && version.build.version; rescue StandardError; nil; end
+    if !quiero.empty? && actual.to_s != quiero
+      build = Spaceship::ConnectAPI::Build.all(app_id: app.id, version: version.version_string, build_number: quiero).first
+      UI.user_error!("No existe la compilación #{quiero}") unless build
+      version.select_build(build_id: build.id)
+      UI.success("Compilación cambiada a #{quiero}")
+    else
+      UI.success("Compilación #{actual} ya elegida")
+    end
+
+    # 2. Notas: se cambia solo [ENLACE] por el enlace del video
+    enlace = ENV["ENLACE"].to_s.strip
+    notas = det.notes.to_s
+    if notas.include?("[ENLACE]")
+      UI.user_error!("Falta el enlace del video") if enlace.empty?
+      det.update(attributes: { notes: notas.sub("[ENLACE]", enlace) })
+      UI.success("Enlace del video pegado en las notas")
+    elsif !enlace.empty? && notas.include?(enlace)
+      UI.success("Las notas ya tenían el enlace")
+    else
+      UI.user_error!("Las notas no tienen [ENLACE] ni el enlace: no se toca nada")
+    end
+    version, det = mostrar.call
+    UI.user_error!("Las notas no quedaron con el enlace") unless det.notes.to_s.include?(enlace)
+
+    # 3. Reenviar: si hay un envío con problemas sin resolver, se vuelve a enviar ese; si no, uno nuevo
+    pendiente = app.get_review_submissions(filter: { platform: ios, state: "UNRESOLVED_ISSUES" }, includes: "items").first
+    begin
+      if pendiente
+        UI.message("Reenviando el envío #{pendiente.id[0, 8]}…")
+        pendiente.submit_for_review
+      else
+        sub = app.get_ready_review_submission(platform: ios, includes: "items") || app.create_review_submission(platform: ios)
+        sub.add_app_store_version_to_review_items(app_store_version_id: version.id) if (sub.items || []).empty?
+        sub.submit_for_review
+      end
+    rescue StandardError => ex
+      UI.error("Primer intento: #{ex.message.to_s[0, 400]}")
+      sub = app.get_ready_review_submission(platform: ios, includes: "items") || app.create_review_submission(platform: ios)
+      sub.add_app_store_version_to_review_items(app_store_version_id: version.id) if (sub.items || []).empty?
+      sub.submit_for_review
+    end
+    sleep 5
+    mostrar.call
+    UI.success("ENVIADA A REVISIÓN")
+  end
   desc "Muestra los grupos de TestFlight y el estado de revisión de cada compilación (sin mostrar correos)"
   lane :estado do
     Spaceship::ConnectAPI.token = Spaceship::ConnectAPI::Token.create(

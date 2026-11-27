@@ -6,8 +6,11 @@ on:
   workflow_dispatch:
     inputs:
       accion:
-        description: "invitar = crear grupo y enviar a revisión · estado = ver grupos y revisiones"
+        description: "invitar = crear grupo y enviar a revisión · estado = ver grupos y revisiones · appstore = ver la versión de la App Store · appstore-enviar = pegar el enlace y reenviar"
         default: "invitar"
+      dato:
+        description: "Enlace del video (solo para appstore-enviar)"
+        default: ""
 
 permissions:
   contents: read
@@ -23,6 +26,7 @@ jobs:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          DATO: ${{ github.event.inputs.dato }}
         run: |
           KEY="$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8"
           CUERPO=$(printf '%s' "$ASC_KEY_P8" | tr -d '\r' | sed -e 's/-----BEGIN PRIVATE KEY-----//' -e 's/-----END PRIVATE KEY-----//' | tr -d '[:space:]')
@@ -34,6 +38,8 @@ jobs:
             estado) fastlane ios estado ;;
             reemplazar) OLD=10 NEW=20 fastlane ios reemplazar && fastlane ios estado ;;
             enviar) NEW=22 fastlane ios reemplazar && fastlane ios estado ;;
+            appstore) MODO=ver fastlane ios appstore ;;
+            appstore-enviar) MODO=enviar BUILD=30 ENLACE="$DATO" fastlane ios appstore ;;
             *) fastlane ios invitar ;;
           esac
           rm -f "$KEY"
