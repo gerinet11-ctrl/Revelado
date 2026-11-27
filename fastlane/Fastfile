@@ -225,6 +225,13 @@ platform :ios do
       end
     rescue StandardError => ex
       UI.error("Primer intento: #{ex.message.to_s[0, 400]}")
+      info = ex.respond_to?(:error_info) ? ex.error_info : nil
+      (info.is_a?(Hash) ? (info["errors"] || []) : []).each do |e|
+        UI.error("DETALLE: #{e["code"]} · #{e["title"]} · #{e["detail"]}")
+        ((e["meta"] || {})["associatedErrors"] || {}).each do |ruta, lista|
+          Array(lista).each { |a| UI.error("FALTA (#{ruta}): #{a["code"]} · #{a["title"]} · #{a["detail"]}") }
+        end
+      end
       sub = app.get_ready_review_submission(platform: ios, includes: "items") || app.create_review_submission(platform: ios)
       sub.add_app_store_version_to_review_items(app_store_version_id: version.id) if (sub.items || []).empty?
       sub.submit_for_review
