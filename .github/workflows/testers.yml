@@ -17,7 +17,7 @@ permissions:
 
 jobs:
   invitar:
-    runs-on: macos-26
+    runs-on: ubuntu-latest   # solo habla con App Store Connect: no necesita un Mac (y los Mac de GitHub a veces no están libres)
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -32,8 +32,8 @@ jobs:
           CUERPO=$(printf '%s' "$ASC_KEY_P8" | tr -d '\r' | sed -e 's/-----BEGIN PRIVATE KEY-----//' -e 's/-----END PRIVATE KEY-----//' | tr -d '[:space:]')
           { echo "-----BEGIN PRIVATE KEY-----"; printf '%s\n' "$CUERPO" | fold -w 64; echo "-----END PRIVATE KEY-----"; } > "$KEY"
           export ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_PATH="$KEY" GRUPO="Testers Moon"
-          export FASTLANE_SKIP_UPDATE_CHECK=1 FASTLANE_HIDE_CHANGELOG=1 FASTLANE_OPT_OUT_USAGE=1 LC_ALL=en_US.UTF-8 LANG=en_US.UTF-8
-          command -v fastlane >/dev/null || brew install fastlane
+          export FASTLANE_SKIP_UPDATE_CHECK=1 FASTLANE_HIDE_CHANGELOG=1 FASTLANE_OPT_OUT_USAGE=1 LC_ALL=C.UTF-8 LANG=C.UTF-8
+          command -v fastlane >/dev/null || sudo gem install fastlane --no-document -q
           case "${{ github.event.inputs.accion }}" in
             estado) fastlane ios estado ;;
             reemplazar) OLD=10 NEW=20 fastlane ios reemplazar && fastlane ios estado ;;
