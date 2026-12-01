@@ -261,6 +261,87 @@ platform :ios do
     mostrar.call
     UI.success("ENVIADA A REVISIÓN")
   end
+  desc "Actualización: crea la versión VERSION en la App Store, le pone la compilación BUILD y las NOVEDADES, y la envía a revisión"
+  lane :actualizar do
+    Spaceship::ConnectAPI.token = Spaceship::ConnectAPI::Token.create(
+      key_id: ENV["ASC_KEY_ID"], issuer_id: ENV["ASC_ISSUER_ID"], filepath: ENV["ASC_KEY_PATH"]
+    )
+    app = Spaceship::ConnectAPI::App.find(APP_ID)
+    UI.user_error!("No se encontró la app") unless app
+    ios = Spaceship::ConnectAPI::Platform::IOS
+    nueva = ENV["VERSION"].to_s
+    numero = ENV["BUILD"].to_s
+    novedades = ENV["NOVEDADES"].to_s
+    UI.user_error!("Faltan VERSION, BUILD o NOVEDADES") if nueva.empty? || numero.empty? || novedades.empty?
+
+    # 1. La versión nueva (o la que ya esté en preparación)
+    todas = app.get_app_store_versions(filter: { platform: ios })
+    todas.each { |v| UI.message("VERSIÓN #{v.version_string}: #{v.app_version_state}") }
+    version = todas.find { |v| v.version_string == nueva }
+    unless version
+      Spaceship::ConnectAPI.post_app_store_version(app_id: app.id, attributes: { platform: ios, versionString: nueva })
+      version = app.get_app_store_versions(filter: { platform: ios, versionString: nueva }).first
+      UI.success("Versión #{nueva} creada")
+    end
+    UI.user_error!("No se pudo crear la versión #{nueva}") unless version
+
+    # 2. La compilación: esperar a que Apple termine de procesarla
+    build = nil
+    40.times do
+      build = Spaceship::ConnectAPI::Build.all(app_id: app.id, version: nueva, build_number: numero).first
+      st = build && build.processing_state
+      UI.message("Compilación #{numero}: #{st || "todavía no aparece"}")
+      break if st == "VALID"
+      UI.user_error!("La compilación #{numero} falló al procesarse (#{st})") if %w[FAILED INVALID].include?(st.to_s)
+      sleep 30
+    end
+    UI.user_error!("La compilación #{numero} no terminó de procesarse") unless build && build.processing_state == "VALID"
+    version.select_build(build_id: build.id)
+    UI.success("Compilación #{numero} elegida")
+
+    # 3. Novedades en cada idioma de la ficha
+    version.get_app_store_version_localizations.each do |loc|
+      loc.update(attributes: { whats_new: novedades })
+      UI.success("Novedades escritas (#{loc.locale})")
+    end
+
+    # 4. Información para el revisor: la de la versión anterior si esta no tiene
+    det = begin; version.fetch_app_store_review_detail; rescue StandardError; nil; end
+    if det.nil? || det.contact_email.to_s.empty?
+      previa = todas.find { |v| v.version_string != nueva && v.app_version_state.to_s == "READY_FOR_SALE" }
+      pd = previa && previa.fetch_app_store_review_detail
+      UI.user_error!("No hay información de revisión que copiar") unless pd
+      attrs = { contact_first_name: pd.contact_first_name, contact_last_name: pd.contact_last_name, contact_phone: pd.contact_phone,
+                contact_email: pd.contact_email, demo_account_required: false, notes: pd.notes }
+      if det then det.update(attributes: attrs) else version.create_app_store_review_detail(attributes: attrs) end
+      UI.success("Información de revisión copiada de la #{previa.version_string}")
+    else
+      UI.success("La información de revisión ya estaba")
+    end
+
+    # 5. Enviar a revisión (se usa el borrador vacío si existe)
+    UI.user_error!("Ya hay un envío en revisión") if app.get_in_progress_review_submission(platform: ios)
+    sub = app.get_ready_review_submission(platform: ios, includes: "items") || app.create_review_submission(platform: ios)
+    if (sub.items || []).empty?
+      sub.add_app_store_version_to_review_items(app_store_version_id: version.id)
+    end
+    10.times do
+      st = Spaceship::ConnectAPI::AppStoreVersion.get(app_store_version_id: version.id).app_version_state
+      UI.message("Estado de la versión: #{st}")
+      break if st.to_s == "READY_FOR_REVIEW"
+      sleep 15
+    end
+    begin
+      sub.submit_for_review
+    rescue StandardError => ex
+      info = ex.respond_to?(:error_info) ? ex.error_info : nil
+      UI.error("RESPUESTA: #{info.inspect[0, 4000]}")
+      raise
+    end
+    sleep 5
+    v = Spaceship::ConnectAPI::AppStoreVersion.get(app_store_version_id: version.id)
+    UI.success("ENVIADA A REVISIÓN: versión #{v.version_string} · estado #{v.app_version_state}")
+  end
   desc "Muestra los grupos de TestFlight y el estado de revisión de cada compilación (sin mostrar correos)"
   lane :estado do
     Spaceship::ConnectAPI.token = Spaceship::ConnectAPI::Token.create(
