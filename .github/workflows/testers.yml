@@ -34,6 +34,17 @@ jobs:
           export ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_PATH="$KEY" GRUPO="Testers Moon"
           export FASTLANE_SKIP_UPDATE_CHECK=1 FASTLANE_HIDE_CHANGELOG=1 FASTLANE_OPT_OUT_USAGE=1 LC_ALL=C.UTF-8 LANG=C.UTF-8
           command -v fastlane >/dev/null || sudo gem install fastlane --no-document -q
+          if [ "${{ github.event.inputs.accion }}" = "buscar" ]; then
+            # ¿Aparece Moon Edit en la búsqueda pública de la App Store? (no usa ninguna llave)
+            for pais in co mx us es ar cl pe; do
+              for termino in "moon edit" "moon" "editor de fotos y video" "moon editor"; do
+                q=$(printf '%s' "$termino" | sed 's/ /+/g')
+                curl -s "https://itunes.apple.com/search?term=$q&country=$pais&entity=software&limit=200" | python3 -c "import sys,json; r=json.load(sys.stdin).get('results',[]); p=[i+1 for i,x in enumerate(r) if x.get('trackId')==6835028910]; print('$pais', '«$termino»:', 'posición '+str(p[0]) if p else 'no aparece', 'de', len(r))"
+              done
+            done
+            curl -s "https://itunes.apple.com/lookup?id=6835028910&country=co" | python3 -c "import sys,json; r=json.load(sys.stdin).get('results',[]); print('FICHA:', (r[0].get('trackName'), r[0].get('version'), r[0].get('currentVersionReleaseDate')) if r else 'no encontrada')"
+            exit 0
+          fi
           case "${{ github.event.inputs.accion }}" in
             estado) fastlane ios estado ;;
             reemplazar) OLD=10 NEW=20 fastlane ios reemplazar && fastlane ios estado ;;
