@@ -50,6 +50,7 @@ jobs:
             reemplazar) OLD=10 NEW=20 fastlane ios reemplazar && fastlane ios estado ;;
             enviar) NEW=22 fastlane ios reemplazar && fastlane ios estado ;;
             appstore) MODO=ver fastlane ios appstore ;;
+            ingles) CANCELAR=1 ENVIAR=1 fastlane ios ingles ;;
             appstore-enviar) MODO=enviar BUILD=30 ENLACE="$DATO" fastlane ios appstore ;;
             actualizar) VERSION=1.0.1 BUILD="$DATO" NOVEDADES="$(printf 'Suavizar piel renovado: ahora alisa la textura y borra granitos y manchas sin dejar la cara borrosa, con parches ni círculos. Además respeta ojos, labios y cejas, y se ve igual en la vista previa que en la foto guardada.\n\nPequeñas mejoras de estabilidad.')" fastlane ios actualizar ;;
             *) fastlane ios invitar ;;

@@ -342,6 +342,111 @@ platform :ios do
     v = Spaceship::ConnectAPI::AppStoreVersion.get(app_store_version_id: version.id)
     UI.success("ENVIADA A REVISIÓN: versión #{v.version_string} · estado #{v.app_version_state}")
   end
+  desc "Ficha en inglés (en-US): nombre, subtítulo, descripción, palabras clave, novedades y capturas. CANCELAR=1 retira antes la versión de la revisión; ENVIAR=1 la manda a revisión al final"
+  lane :ingles do
+    Spaceship::ConnectAPI.token = Spaceship::ConnectAPI::Token.create(
+      key_id: ENV["ASC_KEY_ID"], issuer_id: ENV["ASC_ISSUER_ID"], filepath: ENV["ASC_KEY_PATH"]
+    )
+    app = Spaceship::ConnectAPI::App.find(APP_ID)
+    ios = Spaceship::ConnectAPI::Platform::IOS
+    loc_id = "en-US"
+    privacidad = "https://gerinet11-ctrl.github.io/revelado/legal/privacidad.html"
+    soporte = "https://gerinet11-ctrl.github.io/revelado/legal/soporte.html"
+    descripcion = <<~TXT
+      Moon is a photo and video editor made to help your ideas look great, without the hassle.
+
+      PHOTO
+      • Exposure, contrast, highlights and shadows
+      • Skin smoothing that removes blemishes and keeps eyes and lips sharp
+      • Filters
+      • Remove objects
+      • Sizes ready for every social network, crop and rotate
+
+      VIDEO
+      • Join and trim clips
+      • Text, music and transitions
+      • Filters and speed
+      • Formats for stories, posts and more
+
+      No account and no ads. Your photos and videos stay on your phone.
+
+      Note: the app's interface is in Spanish for now.
+    TXT
+    datos = {
+      description: descripcion.strip,
+      keywords: "photo editor,video editor,filters,crop,transitions,music,text,retouch,skin,reels,resize,stories",
+      promotional_text: "Retouch photos and edit videos on your iPhone: light and color, skin smoothing, filters, transitions, music and text. No account, no ads.",
+      support_url: soporte,
+      whats_new: "Renewed skin smoothing: it now evens out texture and removes blemishes and spots without blurring the face or leaving patches. It keeps eyes, lips and eyebrows sharp, and the preview matches the saved photo.\n\nSmall stability improvements."
+    }
+
+    # 1. La versión tiene que poder editarse (si está esperando revisión, se retira con CANCELAR=1)
+    version = app.get_edit_app_store_version(platform: ios)
+    UI.user_error!("No hay versión en preparación") unless version
+    UI.message("VERSIÓN #{version.version_string}: #{version.app_version_state}")
+    if %w[WAITING_FOR_REVIEW IN_REVIEW].include?(version.app_version_state.to_s)
+      UI.user_error!("La versión está en revisión; usa CANCELAR=1 para retirarla") unless ENV["CANCELAR"] == "1"
+      sub = app.get_in_progress_review_submission(platform: ios)
+      UI.user_error!("No se encontró el envío en revisión") unless sub
+      sub.cancel_submission
+      UI.success("Envío retirado de la revisión")
+      20.times do
+        version = Spaceship::ConnectAPI::AppStoreVersion.get(app_store_version_id: version.id)
+        UI.message("Estado de la versión: #{version.app_version_state}")
+        break unless %w[WAITING_FOR_REVIEW IN_REVIEW].include?(version.app_version_state.to_s)
+        sleep 10
+      end
+      version = app.get_edit_app_store_version(platform: ios)
+    end
+
+    # 2. Nombre, subtítulo y privacidad en inglés
+    info = app.fetch_edit_app_info
+    UI.user_error!("La información de la app no se puede editar ahora") unless info
+    il = info.get_app_info_localizations.find { |l| l.locale == loc_id }
+    attrs = { name: "Moon Edit", subtitle: "Photo & Video Editor", privacy_policy_url: privacidad }
+    if il then il.update(attributes: attrs) else info.create_app_info_localization(attributes: Spaceship::ConnectAPI::AppInfoLocalization.reverse_attr_mapping(attrs.merge(locale: loc_id))) end
+    UI.success("Nombre y subtítulo en inglés")
+
+    # 3. Ficha de la versión en inglés
+    vl = version.get_app_store_version_localizations.find { |l| l.locale == loc_id }
+    if vl then vl.update(attributes: datos) else version.create_app_store_version_localization(attributes: Spaceship::ConnectAPI::AppStoreVersionLocalization.reverse_attr_mapping(datos.merge(locale: loc_id))) end
+    vl = version.get_app_store_version_localizations.find { |l| l.locale == loc_id }
+    UI.success("Descripción, palabras clave y novedades en inglés")
+
+    # 4. Capturas en inglés (iPhone 6,1/6,3", 1206 × 2622)
+    carpeta = File.expand_path("capturas/en-US", __dir__)
+    archivos = Dir[File.join(carpeta, "*.png")].sort
+    set = vl.get_app_screenshot_sets.find { |x| x.screenshot_display_type == "APP_IPHONE_61" }
+    set ||= vl.create_app_screenshot_set(attributes: { screenshotDisplayType: "APP_IPHONE_61" })
+    ya = (set.app_screenshots || []).length
+    if ya.zero?
+      archivos.each { |f| set.upload_screenshot(path: f, wait_for_processing: true); UI.message("Captura subida: #{File.basename(f)}") }
+    else
+      UI.message("Ya había #{ya} capturas en inglés: no se suben otra vez")
+    end
+
+    # 5. Enviar a revisión
+    next unless ENV["ENVIAR"] == "1"
+    UI.user_error!("Ya hay un envío en revisión") if app.get_in_progress_review_submission(platform: ios)
+    sub = app.get_ready_review_submission(platform: ios, includes: "items") || app.create_review_submission(platform: ios)
+    sub.add_app_store_version_to_review_items(app_store_version_id: version.id) if (sub.items || []).empty?
+    10.times do
+      st = Spaceship::ConnectAPI::AppStoreVersion.get(app_store_version_id: version.id).app_version_state
+      UI.message("Estado de la versión: #{st}")
+      break if st.to_s == "READY_FOR_REVIEW"
+      sleep 15
+    end
+    begin
+      sub.submit_for_review
+    rescue StandardError => ex
+      info2 = ex.respond_to?(:error_info) ? ex.error_info : nil
+      UI.error("RESPUESTA: #{info2.inspect[0, 4000]}")
+      raise
+    end
+    sleep 5
+    v = Spaceship::ConnectAPI::AppStoreVersion.get(app_store_version_id: version.id)
+    UI.success("ENVIADA A REVISIÓN: versión #{v.version_string} · estado #{v.app_version_state}")
+  end
   desc "Muestra los grupos de TestFlight y el estado de revisión de cada compilación (sin mostrar correos)"
   lane :estado do
     Spaceship::ConnectAPI.token = Spaceship::ConnectAPI::Token.create(
