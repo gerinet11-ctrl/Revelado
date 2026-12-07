@@ -7,6 +7,15 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
         guard let windowScene = scene as? UIWindowScene else { return }
 
+        #if targetEnvironment(macCatalyst)
+        // En el Mac la app vive en una ventana que se puede agrandar: el diseño de escritorio aparece solo a partir de 861 px.
+        windowScene.sizeRestrictions?.minimumSize = CGSize(width: 960, height: 640)
+        windowScene.sizeRestrictions?.maximumSize = CGSize(width: 10000, height: 10000)
+        if let titlebar = windowScene.titlebar {
+            titlebar.titleVisibility = .hidden
+            titlebar.toolbar = nil
+        }
+        #endif
         window = UIWindow(windowScene: windowScene)
         window?.rootViewController = MoonViewController()
         window?.makeKeyAndVisible()
