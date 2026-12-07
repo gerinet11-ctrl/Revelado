@@ -1897,7 +1897,8 @@ window.__errs = []; addEventListener("error", e => { window.__errs.push(String(e
       [/Arrastra el video con el dedo para elegir qué parte se ve, o pellizca para acercar\./g, "Arrastra el video para elegir qué parte se ve, o pellizca en el trackpad para acercar."],
       [/En el ordenador se descarga en tu carpeta de descargas\. En el iPhone se abre el menú de compartir: elige «Guardar imagen» y la foto va a Fotos\./g, "Se guarda en tu app Fotos."],
       [/En el iPhone se abre el menú de compartir: elige «Guardar video» y va a Fotos\./g, "Se guarda en tu app Fotos."],
-      [/de tu galería/g, "de tu Mac"]
+      [/de tu galería/g, "de tu Mac"],
+      [/\bToca /g, "Pulsa "], [/ toca /g, " pulsa "], [/\bToca «/g, "Pulsa «"]
     ];
     const fix = n => {
       if (n.nodeType === 3) { const t = n.nodeValue; let u = t; for (const [a, b] of FR) u = u.replace(a, b); if (u !== t) n.nodeValue = u; }
