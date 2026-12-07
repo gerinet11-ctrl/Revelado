@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   mac:
-    runs-on: macos-26
+    runs-on: macos-15   # la prueba no necesita el Xcode más nuevo; estas máquinas suelen estar libres
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
