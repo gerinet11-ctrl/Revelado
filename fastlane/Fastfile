@@ -600,6 +600,92 @@ platform :ios do
       UI.message("POR PAÍS: " + porpais.sort_by { |_, n| -n }.first(15).map { |k, n| "#{k}=#{n}" }.join(" · "))
     end
   end
+  desc "Ficha de la versión de Mac: MODO=ver (solo leer), preparar (textos, capturas, compilación y notas copiados de la de iPhone) o enviar (además, a revisión)"
+  lane :mac_ficha do
+    Spaceship::ConnectAPI.token = Spaceship::ConnectAPI::Token.create(
+      key_id: ENV["ASC_KEY_ID"], issuer_id: ENV["ASC_ISSUER_ID"], filepath: ENV["ASC_KEY_PATH"]
+    )
+    app = Spaceship::ConnectAPI::App.find(APP_ID)
+    mac = Spaceship::ConnectAPI::Platform::MAC_OS
+    ios = Spaceship::ConnectAPI::Platform::IOS
+    modo = ENV["MODO"].to_s
+    v = app.get_edit_app_store_version(platform: mac)
+    UI.user_error!("No hay una versión de Mac en preparación") unless v
+    b = begin; v.build && v.build.version; rescue StandardError; nil; end
+    UI.message("MAC VERSIÓN #{v.version_string}: estado=#{v.app_version_state} · compilación=#{b.inspect} · copyright=#{v.copyright.inspect}")
+    v.get_app_store_version_localizations.each do |l|
+      sets = l.get_app_screenshot_sets.map { |x| "#{x.screenshot_display_type}=#{(x.app_screenshots || []).length}" }.join(",")
+      UI.message("MAC IDIOMA #{l.locale}: descripción=#{l.description.to_s.length} car. · palabras=#{l.keywords.to_s.length} · capturas[#{sets}]")
+    end
+    compis = Spaceship::ConnectAPI::Build.all(app_id: app.id, platform: mac, sort: "-uploadedDate", limit: 10)
+    compis.each { |c| UI.message("MAC COMPILACIÓN #{c.version}: #{c.processing_state} (#{c.uploaded_date})") }
+    det = begin; v.fetch_app_store_review_detail; rescue StandardError; nil; end
+    UI.message("MAC REVISOR: #{det ? "correo=#{!det.contact_email.to_s.empty?} notas=#{det.notes.to_s.length} car." : "sin información"}")
+    next if modo == "ver"
+
+    # Textos: los de la versión publicada de iPhone, idioma por idioma
+    vi = app.get_app_store_versions(filter: { platform: ios }).find { |x| x.app_version_state.to_s == "READY_FOR_DISTRIBUTION" || x.app_version_state.to_s == "READY_FOR_SALE" }
+    UI.user_error!("No encontré la versión publicada de iPhone para copiar los textos") unless vi
+    origen = vi.get_app_store_version_localizations
+    destino = v.get_app_store_version_localizations
+    origen.each do |o|
+      datos = { description: o.description, keywords: o.keywords, promotional_text: o.promotional_text,
+                support_url: o.support_url, marketing_url: o.marketing_url }.reject { |_, x| x.to_s.empty? }
+      d = destino.find { |x| x.locale == o.locale }
+      if d then d.update(attributes: datos)
+      else v.create_app_store_version_localization(attributes: Spaceship::ConnectAPI::AppStoreVersionLocalization.reverse_attr_mapping(datos.merge(locale: o.locale)))
+      end
+      UI.success("Textos de Mac (#{o.locale}) copiados del iPhone")
+    end
+    v.update(attributes: { copyright: vi.copyright.to_s.empty? ? "2026 Moon" : vi.copyright })
+
+    # Capturas de Mac (las mismas en todos los idiomas): fastlane/capturas/mac/*.png
+    archivos = Dir[File.expand_path("capturas/mac/*.png", __dir__)].sort
+    UI.user_error!("Faltan las capturas de Mac en fastlane/capturas/mac/") if archivos.empty?
+    v.get_app_store_version_localizations.each do |l|
+      set = l.get_app_screenshot_sets.find { |x| x.screenshot_display_type == "APP_DESKTOP" }
+      set ||= l.create_app_screenshot_set(attributes: { screenshotDisplayType: "APP_DESKTOP" })
+      if (set.app_screenshots || []).empty?
+        archivos.each { |f| set.upload_screenshot(path: f, wait_for_processing: true) }
+        UI.success("Capturas de Mac subidas (#{l.locale}): #{archivos.length}")
+      else
+        UI.message("Ya había capturas de Mac en #{l.locale}: no se suben otra vez")
+      end
+    end
+
+    # Compilación de Mac: la más nueva ya procesada
+    ok = compis.find { |c| c.processing_state == "VALID" }
+    UI.user_error!("No hay ninguna compilación de Mac lista") unless ok
+    v.select_build(build_id: ok.id)
+    UI.success("Compilación de Mac #{ok.version} elegida")
+
+    # Información para el revisor: la de la versión de iPhone, con una nota sobre el Mac
+    pd = vi.fetch_app_store_review_detail
+    notas = "MAC VERSION: same app as the iPhone version (Mac Catalyst). Open photos or videos with «Foto» or «Video» → «Nuevo proyecto» (it opens the Mac file dialog), or try the built-in sample photo. Edits are saved to the Photos app (permission asked the first time). Voice-over recording uses the microphone only when the user taps «Grabar voz».\n\n" + pd.notes.to_s
+    attrs = { contact_first_name: pd.contact_first_name, contact_last_name: pd.contact_last_name, contact_phone: pd.contact_phone,
+              contact_email: pd.contact_email, demo_account_required: false, notes: notas[0, 3900] }
+    if det then det.update(attributes: attrs) else v.create_app_store_review_detail(attributes: attrs) end
+    UI.success("Información para el revisor lista")
+    next unless modo == "enviar"
+
+    UI.user_error!("Ya hay un envío de Mac en revisión") if app.get_in_progress_review_submission(platform: mac)
+    sub = app.get_ready_review_submission(platform: mac, includes: "items") || app.create_review_submission(platform: mac)
+    sub.add_app_store_version_to_review_items(app_store_version_id: v.id) if (sub.items || []).empty?
+    10.times do
+      st = Spaceship::ConnectAPI::AppStoreVersion.get(app_store_version_id: v.id).app_version_state
+      UI.message("Estado de la versión de Mac: #{st}")
+      break if st.to_s == "READY_FOR_REVIEW"
+      sleep 15
+    end
+    begin
+      sub.submit_for_review
+    rescue StandardError => ex
+      info = ex.respond_to?(:error_info) ? ex.error_info : nil
+      UI.error("RESPUESTA: #{info.inspect[0, 4000]}")
+      raise
+    end
+    UI.success("MAC ENVIADA A REVISIÓN")
+  end
   desc "Muestra los grupos de TestFlight y el estado de revisión de cada compilación (sin mostrar correos)"
   lane :estado do
     Spaceship::ConnectAPI.token = Spaceship::ConnectAPI::Token.create(

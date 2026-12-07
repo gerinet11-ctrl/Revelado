@@ -50,6 +50,9 @@ jobs:
             reemplazar) OLD=10 NEW=20 fastlane ios reemplazar && fastlane ios estado ;;
             enviar) NEW=22 fastlane ios reemplazar && fastlane ios estado ;;
             appstore) MODO=ver fastlane ios appstore ;;
+            mac-ver) MODO=ver fastlane ios mac_ficha ;;
+            mac-preparar) MODO=preparar fastlane ios mac_ficha ;;
+            mac-enviar) MODO=enviar fastlane ios mac_ficha ;;
             descargas) fastlane ios descargas ;;
             ingles) CANCELAR=1 ENVIAR=1 fastlane ios ingles ;;
             appstore-enviar) MODO=enviar BUILD=30 ENLACE="$DATO" fastlane ios appstore ;;
