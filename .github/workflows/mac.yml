@@ -38,10 +38,9 @@ jobs:
           sleep 40; screencapture -x "$RUNNER_TEMP/mac-60s.png" || true
           kill $PID 2>/dev/null || true
           grep -aE "MOONMAC|MOONTEST|MOONNATIVE" "$RUNNER_TEMP/app.log" | head -80 || true
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: capturas-mac
-          path: |
-            ${{ runner.temp }}/mac-*.png
-            ${{ runner.temp }}/app.log
+          # Las capturas van en el registro (reducidas y en texto) para poder verlas sin adjuntos
+          for f in mac-20s mac-60s; do
+            [ -f "$RUNNER_TEMP/$f.png" ] || continue
+            sips -s format jpeg -s formatOptions 55 -Z 1100 "$RUNNER_TEMP/$f.png" --out "$RUNNER_TEMP/$f.jpg" >/dev/null
+            echo "CAPTURA-INICIO $f"; base64 -i "$RUNNER_TEMP/$f.jpg" | fold -w 4000 | sed 's/^/CAPTURA /'; echo "CAPTURA-FIN $f"
+          done
