@@ -1,0 +1,31 @@
+name: App de Mac
+
+# Compila Moon para Mac (Mac Catalyst) en un Mac de GitHub. Por ahora solo comprueba que compila; no firma ni sube nada.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mac:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Versión de Xcode
+        run: xcodebuild -version
+      - name: Compilar para Mac (sin firmar)
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project ios/App/App.xcodeproj -scheme App \
+            -configuration Release \
+            -destination 'generic/platform=macOS,variant=Mac Catalyst' \
+            -derivedDataPath "$RUNNER_TEMP/dd" \
+            SUPPORTS_MACCATALYST=YES TARGETED_DEVICE_FAMILY=1,2,6 \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/build.log" | grep -E "error:|warning: .*(Catalyst|macabi)|BUILD (SUCCEEDED|FAILED)|\*\* " || true
+          echo "--- versiones para Mac dentro de las librerías de Capacitor:"
+          find "$RUNNER_TEMP/dd/SourcePackages/artifacts" -maxdepth 4 -type d -name "*maccatalyst*" 2>/dev/null | sed "s#$RUNNER_TEMP/dd/##" || true
+          ls -d "$RUNNER_TEMP"/dd/Build/Products/*/App.app 2>/dev/null && echo "APP_MAC_OK"
+          grep -q "BUILD SUCCEEDED" "$RUNNER_TEMP/build.log"
