@@ -1,0 +1,113 @@
+import UIKit
+import WebKit
+import UniformTypeIdentifiers
+
+/// La ventana de Moon en el Mac: la misma página que en el iPhone, servida desde dentro de la app
+/// con la dirección moon://app/ (así guarda sus proyectos igual que en el iPhone).
+final class WebViewController: UIViewController, WKUIDelegate {
+    private var webView: WKWebView!
+    private let bridge = MacBridge()
+
+    override func loadView() {
+        let config = WKWebViewConfiguration()
+        config.setURLSchemeHandler(AppFiles(), forURLScheme: "moon")
+        config.allowsInlineMediaPlayback = true
+        config.mediaTypesRequiringUserActionForPlayback = []
+        let ucc = config.userContentController
+        // La página espera las funciones de Capacitor del iPhone: aquí se dan las mismas, conectadas a MacBridge.
+        ucc.addUserScript(WKUserScript(source: MacBridge.shim, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        if ProcessInfo.processInfo.arguments.contains("-moonSelfTest") {
+            ucc.addUserScript(WKUserScript(source: "window.__moonAutoTest = true;", injectionTime: .atDocumentStart, forMainFrameOnly: true))
+            // En las pruebas, lo que la página escribe en la consola sale también en el registro de la app.
+            let espejo = "(function(){var o=console.log;console.log=function(){try{window.webkit.messageHandlers.log.postMessage([].map.call(arguments,String).join(' '))}catch(e){}return o.apply(console,arguments)};window.addEventListener('error',function(e){try{window.webkit.messageHandlers.log.postMessage('ERROR '+e.message+' '+(e.filename||'')+':'+(e.lineno||''))}catch(x){}});})();"
+            ucc.addUserScript(WKUserScript(source: espejo, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+            ucc.add(ConsoleLog(), name: "log")
+        }
+        ucc.addScriptMessageHandler(bridge, contentWorld: .page, name: "moon")
+        let wv = WKWebView(frame: .zero, configuration: config)
+        wv.uiDelegate = self
+        wv.isOpaque = false
+        wv.backgroundColor = UIColor(red: 0x13 / 255.0, green: 0x12 / 255.0, blue: 0x11 / 255.0, alpha: 1)
+        wv.scrollView.backgroundColor = wv.backgroundColor
+        wv.scrollView.contentInsetAdjustmentBehavior = .never
+        if #available(iOS 16.4, *) { wv.isInspectable = ProcessInfo.processInfo.arguments.contains("-moonInspect") }
+        webView = wv
+        view = wv
+    }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        webView.load(URLRequest(url: URL(string: "moon://app/index.html")!))
+        // Solo en las pruebas automáticas: informe del estado de la página.
+        if ProcessInfo.processInfo.arguments.contains("-moonSelfTest") {
+            for delay in [6.0, 14.0, 40.0] {
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                    let js = "JSON.stringify({plat: window.Capacitor && window.Capacitor.getPlatform(), splash: (document.getElementById('splash')||{}).hidden, ancho: innerWidth, alto: innerHeight, title: document.title, errs: window.__errs || []})"
+                    self?.webView.evaluateJavaScript(js) { r, e in
+                        print("MOONMAC estado de la página (\(delay) s): \(String(describing: r)) \(String(describing: e))")
+                    }
+                }
+            }
+        }
+    }
+
+    // Diálogos de la página (avisos y confirmaciones) como ventanas del Mac.
+    func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo,
+                 completionHandler: @escaping () -> Void) {
+        let a = UIAlertController(title: nil, message: message, preferredStyle: .alert)
+        a.addAction(UIAlertAction(title: "Aceptar", style: .default) { _ in completionHandler() })
+        present(a, animated: true)
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo,
+                 completionHandler: @escaping (Bool) -> Void) {
+        let a = UIAlertController(title: nil, message: message, preferredStyle: .alert)
+        a.addAction(UIAlertAction(title: "Cancelar", style: .cancel) { _ in completionHandler(false) })
+        a.addAction(UIAlertAction(title: "Aceptar", style: .default) { _ in completionHandler(true) })
+        present(a, animated: true)
+    }
+
+    // Micrófono (grabar la voz de un video): se permite a la propia página.
+    @available(iOS 15.0, *)
+    func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin, initiatedByFrame frame: WKFrameInfo,
+                 type: WKMediaCaptureType, decisionHandler: @escaping (WKPermissionDecision) -> Void) {
+        decisionHandler(origin.protocol == "moon" ? .grant : .deny)
+    }
+}
+
+/// Sirve los archivos de la página que van dentro de la app (carpeta «web»).
+final class AppFiles: NSObject, WKURLSchemeHandler {
+    private let root = Bundle.main.resourceURL!.appendingPathComponent("web", isDirectory: true)
+
+    func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
+        guard let url = task.request.url else { return }
+        var path = url.path.removingPercentEncoding ?? url.path
+        if path.isEmpty || path == "/" { path = "/index.html" }
+        let file = root.appendingPathComponent(String(path.dropFirst())).standardizedFileURL
+        guard file.path.hasPrefix(root.standardizedFileURL.path), let data = try? Data(contentsOf: file) else {
+            let r = HTTPURLResponse(url: url, statusCode: 404, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "text/plain"])!
+            task.didReceive(r); task.didReceive(Data()); task.didFinish()
+            return
+        }
+        let ext = file.pathExtension.lowercased()
+        let mime: String = [
+            "html": "text/html; charset=utf-8", "js": "text/javascript; charset=utf-8", "css": "text/css; charset=utf-8",
+            "json": "application/json", "webmanifest": "application/manifest+json", "svg": "image/svg+xml",
+            "png": "image/png", "jpg": "image/jpeg", "woff2": "font/woff2", "woff": "font/woff", "ttf": "font/ttf"
+        ][ext] ?? (UTType(filenameExtension: ext)?.preferredMIMEType ?? "application/octet-stream")
+        let r = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1",
+                                headerFields: ["Content-Type": mime, "Content-Length": String(data.count), "Cache-Control": "no-cache"])!
+        task.didReceive(r)
+        task.didReceive(data)
+        task.didFinish()
+    }
+
+    func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {}
+}
+
+/// Solo para las pruebas: imprime en el registro lo que la página escribe en la consola.
+final class ConsoleLog: NSObject, WKScriptMessageHandler {
+    func userContentController(_ ucc: WKUserContentController, didReceive message: WKScriptMessage) {
+        print("MOONMAC js: \(message.body)")
+    }
+}

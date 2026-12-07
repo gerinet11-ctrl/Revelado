@@ -1,0 +1,35 @@
+# Proyecto de la app de Mac (Mac Catalyst). Se genera con XcodeGen en GitHub: mac/preparar.sh
+# Usa la misma página (index.html) y el mismo motor de video que la app de iPhone, sin Capacitor.
+name: MoonMac
+options:
+  deploymentTarget:
+    iOS: "16.0"
+settings:
+  base:
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "5.0"
+targets:
+  Moon:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources
+      - path: ../ios/App/App/MoonExport
+      - path: Assets.xcassets
+      - path: web
+        type: folder
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_NAME: Moon
+        PRODUCT_BUNDLE_IDENTIFIER: com.gerinet11.moon
+        INFOPLIST_FILE: Info.plist
+        CODE_SIGN_ENTITLEMENTS: Moon.entitlements
+        SUPPORTS_MACCATALYST: YES
+        SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+        DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER: NO
+        TARGETED_DEVICE_FAMILY: "2,6"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ENABLE_HARDENED_RUNTIME: YES
+        GENERATE_INFOPLIST_FILE: NO

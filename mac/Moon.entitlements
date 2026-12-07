@@ -15,6 +15,9 @@
 	<true/>
 	<key>com.apple.security.files.downloads.read-write</key>
 	<true/>
+	<!-- Grabar la voz para los videos (solo si la persona lo pide) -->
+	<key>com.apple.security.device.audio-input</key>
+	<true/>
 	<!-- Guardar en la app Fotos -->
 	<key>com.apple.security.personal-information.photos-library</key>
 	<true/>

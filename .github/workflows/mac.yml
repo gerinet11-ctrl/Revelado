@@ -1,6 +1,7 @@
 name: App de Mac
 
-# Compila Moon para Mac (Mac Catalyst) en un Mac de GitHub. Por ahora solo comprueba que compila; no firma ni sube nada.
+# Compila la app de Mac de Moon (Mac Catalyst, carpeta mac/) en un Mac de GitHub, la abre, se prueba sola
+# y saca una captura de la ventana. No firma para la tienda ni sube nada.
 on:
   workflow_dispatch:
 
@@ -13,19 +14,34 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - name: Versión de Xcode
-        run: xcodebuild -version
-      - name: Compilar para Mac (sin firmar)
+      - name: Preparar el proyecto
+        run: |
+          xcodebuild -version
+          bash mac/preparar.sh
+      - name: Compilar para Mac
         run: |
           set -o pipefail
           xcodebuild build \
-            -project ios/App/App.xcodeproj -scheme App \
-            -configuration Release \
+            -project mac/MoonMac.xcodeproj -scheme Moon -configuration Release \
             -destination 'generic/platform=macOS,variant=Mac Catalyst' \
             -derivedDataPath "$RUNNER_TEMP/dd" \
-            SUPPORTS_MACCATALYST=YES TARGETED_DEVICE_FAMILY=1,2,6 \
-            CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/build.log" | grep -E "error:|warning: .*(Catalyst|macabi)|BUILD (SUCCEEDED|FAILED)|\*\* " || true
-          echo "--- versiones para Mac dentro de las librerías de Capacitor:"
-          find "$RUNNER_TEMP/dd/SourcePackages/artifacts" -maxdepth 4 -type d -name "*maccatalyst*" 2>/dev/null | sed "s#$RUNNER_TEMP/dd/##" || true
-          ls -d "$RUNNER_TEMP"/dd/Build/Products/*/App.app 2>/dev/null && echo "APP_MAC_OK"
+            CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= \
+            2>&1 | tee "$RUNNER_TEMP/build.log" | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
           grep -q "BUILD SUCCEEDED" "$RUNNER_TEMP/build.log"
+      - name: Abrir la app, probarla y sacar una captura
+        run: |
+          APP=$(ls -d "$RUNNER_TEMP"/dd/Build/Products/*/Moon.app | head -1)
+          echo "App: $APP"; ls "$APP/Contents/Resources/web" | head
+          "$APP/Contents/MacOS/Moon" -moonSelfTest > "$RUNNER_TEMP/app.log" 2>&1 &
+          PID=$!
+          sleep 20; screencapture -x "$RUNNER_TEMP/mac-20s.png" || true
+          sleep 40; screencapture -x "$RUNNER_TEMP/mac-60s.png" || true
+          kill $PID 2>/dev/null || true
+          grep -aE "MOONMAC|MOONTEST|MOONNATIVE" "$RUNNER_TEMP/app.log" | head -80 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: capturas-mac
+          path: |
+            ${{ runner.temp }}/mac-*.png
+            ${{ runner.temp }}/app.log
