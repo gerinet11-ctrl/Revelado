@@ -28,7 +28,7 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild build \
-            -project mac/MoonMac.xcodeproj -scheme Moon -configuration Release \
+            -project mac/MoonMac.xcodeproj -scheme MoonMac -configuration Release \
             -destination 'generic/platform=macOS,variant=Mac Catalyst' \
             -derivedDataPath "$RUNNER_TEMP/dd" \
             CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= \
