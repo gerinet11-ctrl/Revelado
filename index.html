@@ -1883,6 +1883,12 @@ window.__errs = []; addEventListener("error", e => { window.__errs.push(String(e
   let appliedEdits = 0;
 
   const $ = id => document.getElementById(id);
+  // En el Mac el atajo es ⌘ (Comando), no Ctrl.
+  const MODK = (window.__moonMac || (/Mac/.test(navigator.platform) && !("ontouchend" in document))) ? "⌘" : "Ctrl";
+  if (MODK !== "Ctrl") {
+    document.querySelectorAll("kbd").forEach(k => { if (k.textContent === "Ctrl") k.textContent = MODK; });
+    document.querySelectorAll("[title*='Ctrl']").forEach(el => { el.title = el.title.replace(/Ctrl/g, MODK); });
+  }
   const stage = $("stage"), frame = $("frame"), view = $("view");
 
   const BLUR_OK = (() => {
@@ -4095,7 +4101,7 @@ window.__errs = []; addEventListener("error", e => { window.__errs.push(String(e
     piel: "Con pincel: pinta solo la zona que quieras suavizar · acerca la foto con dos dedos para más precisión",
     filtros: "Mantén pulsado un filtro para verlo en la foto sin aplicarlo · cada filtro recuerda su intensidad",
 
-    borrar: "Cada borrado se puede deshacer con <kbd>Ctrl</kbd>+<kbd>Z</kbd>",
+    borrar: `Cada borrado se puede deshacer con <kbd>${MODK}</kbd>+<kbd>Z</kbd>`,
     tamano: "El tamaño elegido es el que tendrá la foto al guardarla",
     fotos: "Toca una foto para editarla",
   };

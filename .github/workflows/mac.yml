@@ -4,12 +4,18 @@ name: App de Mac
 # y saca una captura de la ventana. No firma para la tienda ni sube nada.
 on:
   workflow_dispatch:
+    inputs:
+      subir:
+        description: "Firmar y subir a App Store Connect (si no, solo la prueba)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
   mac:
+    if: ${{ !inputs.subir }}
     runs-on: macos-15   # la prueba no necesita el Xcode más nuevo; estas máquinas suelen estar libres
     timeout-minutes: 45
     steps:
@@ -46,3 +52,32 @@ jobs:
             sips -s format jpeg -s formatOptions 55 -Z 1100 "$RUNNER_TEMP/$f.png" --out "$RUNNER_TEMP/$f.jpg" >/dev/null
             echo "CAPTURA-INICIO $f"; base64 -i "$RUNNER_TEMP/$f.jpg" | fold -w 4000 | sed 's/^/CAPTURA /'; echo "CAPTURA-FIN $f"
           done
+
+  subir:
+    # Para la tienda hace falta el Xcode más nuevo (SDK actual de Apple)
+    if: ${{ inputs.subir }}
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Preparar el proyecto
+        run: |
+          xcodebuild -version
+          bash mac/preparar.sh
+      - name: Firmar y subir a App Store Connect
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          ASC_KEY_ID=$(printf '%s' "$ASC_KEY_ID" | tr -d '[:space:]'); ASC_ISSUER_ID=$(printf '%s' "$ASC_ISSUER_ID" | tr -d '[:space:]'); APPLE_TEAM_ID=$(printf '%s' "$APPLE_TEAM_ID" | tr -d '[:space:]')
+          KEY="$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8"
+          CUERPO=$(printf '%s' "$ASC_KEY_P8" | tr -d '\r' | sed -e 's/-----BEGIN PRIVATE KEY-----//' -e 's/-----END PRIVATE KEY-----//' | tr -d '[:space:]')
+          { echo "-----BEGIN PRIVATE KEY-----"; printf '%s\n' "$CUERPO" | fold -w 64; echo "-----END PRIVATE KEY-----"; } > "$KEY"
+          openssl pkey -in "$KEY" -noout || { echo "::error::ASC_KEY_P8 no es una clave válida"; exit 1; }
+          export ASC_KEY_ID ASC_ISSUER_ID APPLE_TEAM_ID ASC_KEY_PATH="$KEY" BUILD_NUMBER=${{ github.run_number }}
+          export FASTLANE_SKIP_UPDATE_CHECK=1 FASTLANE_HIDE_CHANGELOG=1 FASTLANE_OPT_OUT_USAGE=1 LC_ALL=en_US.UTF-8 LANG=en_US.UTF-8
+          command -v fastlane >/dev/null || brew install fastlane
+          fastlane ios mac
+          rm -f "$KEY"
