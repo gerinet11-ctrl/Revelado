@@ -183,7 +183,7 @@ platform :ios do
 
     proyecto = File.expand_path("../mac/MoonMac.xcodeproj", __dir__)
     build_app(
-      project: proyecto, scheme: "Moon", configuration: "Release", clean: true,
+      project: proyecto, scheme: "MoonMac", configuration: "Release", clean: true,
       catalyst_platform: "macos", destination: "generic/platform=macOS,variant=Mac Catalyst",
       export_method: "app-store", output_directory: tmp, output_name: "Moon",
       installer_cert_name: inst_cn, export_team_id: ENV["APPLE_TEAM_ID"],
