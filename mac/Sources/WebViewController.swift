@@ -2,8 +2,9 @@ import UIKit
 import WebKit
 import UniformTypeIdentifiers
 
-/// La ventana de Moon en el Mac: la misma página que en el iPhone, servida desde dentro de la app
-/// con la dirección moon://app/ (así guarda sus proyectos igual que en el iPhone).
+/// La ventana de Moon en el Mac: la misma página que en el iPhone, servida desde dentro de la app.
+/// Normalmente en http://localhost:<puerto fijo>/ (MacWebServer: página «segura», micrófono y videos como en Safari);
+/// si ese servidor no arranca, con la dirección propia moon://app/.
 final class WebViewController: UIViewController, WKUIDelegate {
     private var webView: WKWebView!
     private let bridge = MacBridge()
@@ -32,12 +33,26 @@ final class WebViewController: UIViewController, WKUIDelegate {
         wv.scrollView.contentInsetAdjustmentBehavior = .never
         if #available(iOS 16.4, *) { wv.isInspectable = ProcessInfo.processInfo.arguments.contains("-moonInspect") }
         webView = wv
-        view = wv
+        // La página va debajo de la barra de título (con los tres botones de la ventana), no detrás: así no se corta abajo.
+        let root = UIView()
+        root.backgroundColor = wv.backgroundColor
+        wv.translatesAutoresizingMaskIntoConstraints = false
+        root.addSubview(wv)
+        NSLayoutConstraint.activate([
+            wv.topAnchor.constraint(equalTo: root.safeAreaLayoutGuide.topAnchor),
+            wv.bottomAnchor.constraint(equalTo: root.safeAreaLayoutGuide.bottomAnchor),
+            wv.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            wv.trailingAnchor.constraint(equalTo: root.trailingAnchor)
+        ])
+        view = root
     }
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        webView.load(URLRequest(url: URL(string: "moon://app/index.html")!))
+        MacWebServer.shared.start { [weak self] port in
+            let url = port > 0 ? "http://localhost:\(port)/index.html" : "moon://app/index.html"
+            self?.webView.load(URLRequest(url: URL(string: url)!))
+        }
         // Solo en las pruebas automáticas: informe del estado de la página.
         if ProcessInfo.processInfo.arguments.contains("-moonSelfTest") {
             // A los 18 s: cierra la bienvenida y abre el editor de fotos con la foto de ejemplo (para la captura).
@@ -47,7 +62,8 @@ final class WebViewController: UIViewController, WKUIDelegate {
             }
             for delay in [6.0, 14.0, 40.0] {
                 DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-                    let js = "JSON.stringify({plat: window.Capacitor && window.Capacitor.getPlatform(), splash: (document.getElementById('splash')||{}).hidden, ancho: innerWidth, alto: innerHeight, title: document.title, errs: window.__errs || []})"
+                    let js = "JSON.stringify({plat: window.Capacitor && window.Capacitor.getPlatform(), origen: location.origin, segura: window.isSecureContext, micro: !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia), splash: (document.getElementById('splash')||{}).hidden, ancho: innerWidth, alto: innerHeight, errs: window.__errs || []})"
+                    if let v = self?.view, let w = v.window { print("MOONMAC ventana \(w.bounds.size) · vista \(v.bounds.size) · márgenes \(v.safeAreaInsets)") }
                     self?.webView.evaluateJavaScript(js) { r, e in
                         print("MOONMAC estado de la página (\(delay) s): \(String(describing: r)) \(String(describing: e))")
                     }
@@ -76,7 +92,7 @@ final class WebViewController: UIViewController, WKUIDelegate {
     @available(iOS 15.0, *)
     func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin, initiatedByFrame frame: WKFrameInfo,
                  type: WKMediaCaptureType, decisionHandler: @escaping (WKPermissionDecision) -> Void) {
-        decisionHandler(origin.protocol == "moon" ? .grant : .deny)
+        decisionHandler(origin.protocol == "moon" || origin.host == "localhost" || origin.host == "127.0.0.1" ? .grant : .deny)
     }
 }
 
@@ -94,17 +110,21 @@ final class AppFiles: NSObject, WKURLSchemeHandler {
             task.didReceive(r); task.didReceive(Data()); task.didFinish()
             return
         }
-        let ext = file.pathExtension.lowercased()
-        let mime: String = [
-            "html": "text/html; charset=utf-8", "js": "text/javascript; charset=utf-8", "css": "text/css; charset=utf-8",
-            "json": "application/json", "webmanifest": "application/manifest+json", "svg": "image/svg+xml",
-            "png": "image/png", "jpg": "image/jpeg", "woff2": "font/woff2", "woff": "font/woff", "ttf": "font/ttf"
-        ][ext] ?? (UTType(filenameExtension: ext)?.preferredMIMEType ?? "application/octet-stream")
+        let mime = AppFiles.mime(for: file)
         let r = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1",
                                 headerFields: ["Content-Type": mime, "Content-Length": String(data.count), "Cache-Control": "no-cache"])!
         task.didReceive(r)
         task.didReceive(data)
         task.didFinish()
+    }
+
+    static func mime(for file: URL) -> String {
+        let ext = file.pathExtension.lowercased()
+        return [
+            "html": "text/html; charset=utf-8", "js": "text/javascript; charset=utf-8", "css": "text/css; charset=utf-8",
+            "json": "application/json", "webmanifest": "application/manifest+json", "svg": "image/svg+xml",
+            "png": "image/png", "jpg": "image/jpeg", "woff2": "font/woff2", "woff": "font/woff", "ttf": "font/ttf"
+        ][ext] ?? (UTType(filenameExtension: ext)?.preferredMIMEType ?? "application/octet-stream")
     }
 
     func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {}

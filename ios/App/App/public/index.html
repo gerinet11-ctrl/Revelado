@@ -1885,6 +1885,26 @@ window.__errs = []; addEventListener("error", e => { window.__errs.push(String(e
   const $ = id => document.getElementById(id);
   // En el Mac el atajo es ⌘ (Comando), no Ctrl.
   const MODK = (window.__moonMac || (/Mac/.test(navigator.platform) && !("ontouchend" in document))) ? "⌘" : "Ctrl";
+  // App de Mac: los archivos elegidos se copian a la memoria antes de usarlos (WebKit en el Mac a veces no logra leer
+  // fotos y videos directamente desde el cuadro de archivos), y los textos pensados para el iPhone se adaptan.
+  const macMem = async f => (window.__moonMac && f instanceof File && f.size < 1.5e9)
+    ? new File([await f.arrayBuffer()], f.name, { type: f.type, lastModified: f.lastModified }) : f;
+  if (window.__moonMac) {
+    const FR = [
+      [/acerca la foto con dos dedos/g, "acerca la foto (pellizca en el trackpad o usa + y −)"],
+      [/y lo mueves con el dedo/g, "y lo arrastras con el ratón o el trackpad"],
+      [/Elige una canción guardada en tu teléfono \(en el iPhone, desde la app Archivos\)/g, "Elige una canción de tu Mac"],
+      [/Arrastra el video con el dedo para elegir qué parte se ve, o pellizca para acercar\./g, "Arrastra el video para elegir qué parte se ve, o pellizca en el trackpad para acercar."],
+      [/En el ordenador se descarga en tu carpeta de descargas\. En el iPhone se abre el menú de compartir: elige «Guardar imagen» y la foto va a Fotos\./g, "Se guarda en tu app Fotos."],
+      [/En el iPhone se abre el menú de compartir: elige «Guardar video» y va a Fotos\./g, "Se guarda en tu app Fotos."]
+    ];
+    const fix = n => {
+      if (n.nodeType === 3) { const t = n.nodeValue; let u = t; for (const [a, b] of FR) u = u.replace(a, b); if (u !== t) n.nodeValue = u; }
+      else if (n.nodeType === 1) n.childNodes.forEach(fix);
+    };
+    const start = () => { fix(document.body); new MutationObserver(ms => ms.forEach(m => { m.addedNodes.forEach(fix); if (m.type === "characterData") fix(m.target); })).observe(document.body, { childList: true, subtree: true, characterData: true }); };
+    if (document.body) start(); else document.addEventListener("DOMContentLoaded", start);
+  }
   if (MODK !== "Ctrl") {
     document.querySelectorAll("kbd").forEach(k => { if (k.textContent === "Ctrl") k.textContent = MODK; });
     document.querySelectorAll("[title*='Ctrl']").forEach(el => { el.title = el.title.replace(/Ctrl/g, MODK); });
@@ -2730,6 +2750,9 @@ window.__errs = []; addEventListener("error", e => { window.__errs.push(String(e
   }
 
   function readImage(file, name = file.name) {
+    return macMem(file).then(f => readImageNow(f, name));
+  }
+  function readImageNow(file, name = file.name) {
     return new Promise(resolve => {
       if (!file.type.startsWith("image/")) { resolve({ error: `«${name}» no es una imagen` }); return; }
       const url = URL.createObjectURL(file);
@@ -6015,7 +6038,7 @@ void main(){
       const img = isImageFile(f.type, name);
       if (!img && !(f.type || "").startsWith("video/") && !/\.(mp4|mov|m4v|webm)$/i.test(name)) { toast(`«${name}» no es un video ni una foto.`, true); continue; }
       if (files.length > 1) $("vbusy-text").textContent = `Preparando ${i} de ${files.length}…`;
-      const S = await vAddSource(f, name);
+      const S = await vAddSource(await macMem(f), name);
       if (!S) { toast(`No se pudo abrir «${name}». Puede que este navegador no lea ese formato.`, true); continue; }
       vStoreSource(S);
       vs.clips.push({ id: vuid(), src: S.id, s: 0, e: S.still ? VSTILL_LEN : S.dur, tr: "none" }); n++;
@@ -6103,7 +6126,7 @@ void main(){
     if (!(file.type || "").startsWith("audio/") && !/\.(mp3|m4a|aac|wav|ogg|flac)$/i.test(name)) { toast(`«${name}» no es un archivo de música. Prueba con MP3 o M4A.`, true); return; }
     vPause();
     const id = vuid(), prev = vs.music;
-    vmus.set(id, { blob: file, name, stored: false });
+    vmus.set(id, { blob: await macMem(file), name, stored: false });
     vs.music = { id, name: name.replace(/\.[^.]+$/, ""), vol: 80, offset: 0, fade: true };
     if (!(await vSyncMusicSrc())) {
       vmus.delete(id); vs.music = prev; await vSyncMusicSrc();
