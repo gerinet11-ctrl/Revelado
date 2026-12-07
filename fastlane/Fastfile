@@ -163,14 +163,15 @@ platform :ios do
         File.delete(kp) if File.exist?(kp)
       end
       x = OpenSSL::X509::Certificate.new(Base64.decode64(cert.certificate_content))
-      [cert, x.subject.to_a.find { |e| e[0] == "CN" }&.at(1)]
+      cn = x.subject.to_a.find { |e| e[0] == "CN" }&.at(1).to_s.dup.force_encoding("UTF-8")   # el nombre puede llevar tildes o ñ
+      [cert, cn]
     end
     app_cert, app_cn = preparar.call("DISTRIBUTION", "moon-dist-cert-v1", "Moon Distribution")
     _inst, inst_cn = preparar.call("MAC_INSTALLER_DISTRIBUTION", "moon-mac-installer-v1", "Moon Mac Installer")
     sh("security", "set-key-partition-list", "-S", "apple-tool:,apple:,codesign:,productbuild:", "-s", "-k", "", keychain, log: false)
     begin
-      FastlaneCore::CertChecker.install_missing_wwdr_certificates(keychain)
-    rescue StandardError => ex
+      FastlaneCore::CertChecker.install_missing_wwdr_certificates
+    rescue StandardError, ArgumentError => ex
       UI.important("No se pudieron instalar los certificados intermedios de Apple: #{ex.message}")
     end
     UI.message("Firma de la app: #{app_cn} · firma del instalador: #{inst_cn}")
