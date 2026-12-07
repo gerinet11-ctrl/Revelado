@@ -629,8 +629,14 @@ platform :ios do
     origen = vi.get_app_store_version_localizations
     destino = v.get_app_store_version_localizations
     origen.each do |o|
-      datos = { description: o.description, keywords: o.keywords, promotional_text: o.promotional_text,
+      # En la tienda del Mac no se habla del iPhone ni del teléfono
+      mac_txt = lambda do |t|
+        t.to_s.gsub("tu iPhone", "tu Mac").gsub("your iPhone", "your Mac").gsub("on iPhone", "on Mac")
+         .gsub("en tu teléfono", "en tu Mac").gsub("on your phone", "on your Mac").gsub("iPhone", "Mac")
+      end
+      datos = { description: mac_txt.call(o.description), keywords: o.keywords, promotional_text: mac_txt.call(o.promotional_text),
                 support_url: o.support_url, marketing_url: o.marketing_url }.reject { |_, x| x.to_s.empty? }
+      UI.message("MAC TEXTO #{o.locale}: #{datos[:promotional_text].to_s[0, 120]} | …#{datos[:description].to_s.lines.last(3).join(" ").strip[0, 160]}")
       d = destino.find { |x| x.locale == o.locale }
       if d then d.update(attributes: datos)
       else v.create_app_store_version_localization(attributes: Spaceship::ConnectAPI::AppStoreVersionLocalization.reverse_attr_mapping(datos.merge(locale: o.locale)))
