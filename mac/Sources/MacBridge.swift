@@ -1,6 +1,7 @@
 import Foundation
 import WebKit
 import Photos
+import AVFoundation
 
 /// Puente entre la página y el Mac. Ofrece lo mismo que los complementos del iPhone (MoonSave y MoonExport),
 /// con los mismos nombres y respuestas, para que la página funcione igual sin cambiar nada.
@@ -38,6 +39,7 @@ final class MacBridge: NSObject, WKScriptMessageHandlerWithReply {
         switch plugin {
         case "MoonExport": exportPlugin(method, call)
         case "MoonSave": savePlugin(method, call)
+        case "MoonVoice": voicePlugin(method, call)
         case "WebView" where method == "getServerBasePath":
             call.resolve(["path": Bundle.main.resourceURL!.appendingPathComponent("web").path])
         default:
@@ -166,6 +168,49 @@ final class MacBridge: NSObject, WKScriptMessageHandlerWithReply {
                 self.exporter = nil
                 call.reject(error.localizedDescription, "failed")
             }
+        }
+    }
+
+    // MARK: - MoonVoice (grabar la voz con el micrófono del Mac; la página la recibe en /grabacion/…)
+
+    private var recorder: AVAudioRecorder?
+    private var recordingURL: URL?
+    static let voiceFolder = FileManager.default.temporaryDirectory.appendingPathComponent("moon-voz", isDirectory: true)
+
+    private func voicePlugin(_ method: String, _ call: Call) {
+        switch method {
+        case "start":
+            AVCaptureDevice.requestAccess(for: .audio) { ok in
+                DispatchQueue.main.async {
+                    guard ok else { call.reject("Sin permiso para el micrófono", "denied"); return }
+                    try? FileManager.default.createDirectory(at: Self.voiceFolder, withIntermediateDirectories: true)
+                    let url = Self.voiceFolder.appendingPathComponent("voz-\(UUID().uuidString).m4a")
+                    let settings: [String: Any] = [
+                        AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 44100,
+                        AVNumberOfChannelsKey: 1, AVEncoderAudioQualityKey: AVAudioQuality.high.rawValue
+                    ]
+                    do {
+                        let r = try AVAudioRecorder(url: url, settings: settings)
+                        guard r.record() else { call.reject("No se pudo empezar a grabar", "failed"); return }
+                        self.recorder = r
+                        self.recordingURL = url
+                        call.resolve()
+                    } catch {
+                        call.reject(error.localizedDescription, "failed")
+                    }
+                }
+            }
+        case "stop":
+            DispatchQueue.main.async {
+                self.recorder?.stop()
+                self.recorder = nil
+                guard let url = self.recordingURL else { call.reject("No había grabación", "failed"); return }
+                self.recordingURL = nil
+                let port = MacWebServer.shared.port
+                call.resolve(["url": "http://localhost:\(port)/grabacion/\(url.lastPathComponent)"])
+            }
+        default:
+            call.reject("Método desconocido: \(method)", "unimplemented")
         }
     }
 

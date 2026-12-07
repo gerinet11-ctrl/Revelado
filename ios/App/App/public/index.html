@@ -5290,12 +5290,25 @@ void main(){
   // Grabar voz: se reproduce el video sin sonido por el altavoz (para que el micrófono no lo recoja) y se graba lo que digas.
   async function vStartRec() {
     if (vrec || vrun || vstarting || !vs.clips.length) return;
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) { toast("Este dispositivo no permite grabar voz desde la app.", true); return; }
+    // En la app de Mac la página no tiene micrófono: graba el propio Mac y entrega el audio (mismo resultado).
+    const nativeVoice = window.__moonMac && !(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+    if (!nativeVoice && (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder)) { toast("Este dispositivo no permite grabar voz desde la app.", true); return; }
     vPause();
     let stream, rec;
-    try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
-    catch (e) { toast("Moon no tiene permiso para usar el micrófono. Actívalo en Ajustes → Moon → Micrófono.", true); return; }
-    try { rec = new MediaRecorder(stream); } catch (e) { stream.getTracks().forEach(t => t.stop()); toast("No se pudo empezar a grabar.", true); return; }
+    if (nativeVoice) {
+      try { await window.Capacitor.nativePromise("MoonVoice", "start", {}); }
+      catch (e) { toast(e && e.code === "denied" ? "Moon no tiene permiso para usar el micrófono. Actívalo en Ajustes del Sistema → Privacidad y seguridad → Micrófono." : "No se pudo empezar a grabar.", true); return; }
+      stream = { getTracks: () => [] };
+      rec = { mimeType: "audio/mp4", start() {}, stop() {
+        window.Capacitor.nativePromise("MoonVoice", "stop", {})
+          .then(async x => { try { const b = await (await fetch(x.url)).blob(); if (b.size) r.chunks.push(b); } catch (e) {} })
+          .catch(() => {}).then(() => { if (rec.onstop) rec.onstop(); });
+      } };
+    } else {
+      try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+      catch (e) { toast("Moon no tiene permiso para usar el micrófono. Actívalo en Ajustes → Moon → Micrófono.", true); return; }
+      try { rec = new MediaRecorder(stream); } catch (e) { stream.getTracks().forEach(t => t.stop()); toast("No se pudo empezar a grabar.", true); return; }
+    }
     const r = { rec, stream, chunks: [], at: vNow() >= vlay.total - 0.3 ? 0 : vNow(), t0: 0, dur: 0, done: false };
     rec.ondataavailable = e => { if (e.data && e.data.size) r.chunks.push(e.data); };
     rec.onstop = () => vFinishRec(r);

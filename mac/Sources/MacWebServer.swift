@@ -75,6 +75,15 @@ final class MacWebServer {
         if let q = path.firstIndex(where: { $0 == "?" || $0 == "#" }) { path = String(path[..<q]) }
         path = path.removingPercentEncoding ?? path
         if path.isEmpty || path == "/" { path = "/index.html" }
+        if path.hasPrefix("/grabacion/") {
+            let dir = MacBridge.voiceFolder.standardizedFileURL
+            let f = dir.appendingPathComponent(String(path.dropFirst("/grabacion/".count))).standardizedFileURL
+            guard f.path.hasPrefix(dir.path + "/"), let data = try? Data(contentsOf: f) else {
+                send(c, 404, "text/plain", Data("No encontrado".utf8), head: parts[0] == "HEAD"); return
+            }
+            send(c, 200, "audio/mp4", data, head: parts[0] == "HEAD")
+            return
+        }
         let file = root.appendingPathComponent(String(path.dropFirst())).standardizedFileURL
         guard file.path.hasPrefix(root.path + "/"), let data = try? Data(contentsOf: file) else {
             send(c, 404, "text/plain", Data("No encontrado".utf8), head: parts[0] == "HEAD")
