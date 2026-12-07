@@ -189,21 +189,36 @@ final class MacBridge: NSObject, WKScriptMessageHandlerWithReply {
                         AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 44100,
                         AVNumberOfChannelsKey: 1, AVEncoderAudioQualityKey: AVAudioQuality.high.rawValue
                     ]
-                    do {
-                        let r = try AVAudioRecorder(url: url, settings: settings)
-                        guard r.record() else { call.reject("No se pudo empezar a grabar", "failed"); return }
-                        self.recorder = r
-                        self.recordingURL = url
-                        call.resolve()
-                    } catch {
-                        call.reject(error.localizedDescription, "failed")
+                    // Justo después de dar el permiso el micrófono puede no estar listo: se reintenta unas veces.
+                    func intento(_ n: Int) {
+                        do {
+                            let r = try AVAudioRecorder(url: url, settings: settings)
+                            if r.record() {
+                                self.recorder = r
+                                self.recordingURL = url
+                                print("MOONMAC voz: grabando (intento \(n))")
+                                // Por si la página no llega a pedir que pare: como mucho 10 minutos.
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 600) { [weak self, weak r] in
+                                    if let r, self?.recorder === r { r.stop(); print("MOONMAC voz: parada a los 10 min") }
+                                }
+                                call.resolve()
+                                return
+                            }
+                        } catch {
+                            print("MOONMAC voz: error \(error.localizedDescription)")
+                        }
+                        try? FileManager.default.removeItem(at: url)
+                        if n < 5 { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { intento(n + 1) } }
+                        else { call.reject("No se pudo empezar a grabar", "failed") }
                     }
+                    intento(1)
                 }
             }
         case "stop":
             DispatchQueue.main.async {
                 self.recorder?.stop()
                 self.recorder = nil
+                print("MOONMAC voz: parada")
                 guard let url = self.recordingURL else { call.reject("No había grabación", "failed"); return }
                 self.recordingURL = nil
                 let port = MacWebServer.shared.port

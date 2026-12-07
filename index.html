@@ -1896,7 +1896,8 @@ window.__errs = []; addEventListener("error", e => { window.__errs.push(String(e
       [/Elige una canción guardada en tu teléfono \(en el iPhone, desde la app Archivos\)/g, "Elige una canción de tu Mac"],
       [/Arrastra el video con el dedo para elegir qué parte se ve, o pellizca para acercar\./g, "Arrastra el video para elegir qué parte se ve, o pellizca en el trackpad para acercar."],
       [/En el ordenador se descarga en tu carpeta de descargas\. En el iPhone se abre el menú de compartir: elige «Guardar imagen» y la foto va a Fotos\./g, "Se guarda en tu app Fotos."],
-      [/En el iPhone se abre el menú de compartir: elige «Guardar video» y va a Fotos\./g, "Se guarda en tu app Fotos."]
+      [/En el iPhone se abre el menú de compartir: elige «Guardar video» y va a Fotos\./g, "Se guarda en tu app Fotos."],
+      [/de tu galería/g, "de tu Mac"]
     ];
     const fix = n => {
       if (n.nodeType === 3) { const t = n.nodeValue; let u = t; for (const [a, b] of FR) u = u.replace(a, b); if (u !== t) n.nodeValue = u; }
@@ -5276,7 +5277,7 @@ void main(){
     mPause(VV); VV.ready = false; VV.unl = false; vvoiceId = null;
     if (vvoiceUrl) { URL.revokeObjectURL(vvoiceUrl); vvoiceUrl = null; }
     if (!want) { vvoice.removeAttribute("src"); try { vvoice.load(); } catch (e) {} return; }
-    vvoiceUrl = URL.createObjectURL(vmus.get(want).blob); vvoice.src = vvoiceUrl; vvoice.load();
+    vvoiceUrl = await mediaUrl(vmus.get(want).blob, "voz.m4a", vmus.get(want)); vvoice.src = vvoiceUrl; vvoice.load();
     try { await once(vvoice, "loadedmetadata", 15000); } catch (e) { return; }
     vvoiceId = want; VV.ready = true;
   }
@@ -5296,8 +5297,8 @@ void main(){
     vPause();
     let stream, rec;
     if (nativeVoice) {
-      try { await window.Capacitor.nativePromise("MoonVoice", "start", {}); }
-      catch (e) { toast(e && e.code === "denied" ? "Moon no tiene permiso para usar el micrófono. Actívalo en Ajustes del Sistema → Privacidad y seguridad → Micrófono." : "No se pudo empezar a grabar.", true); return; }
+      try { await window.Capacitor.nativePromise("MoonVoice", "start", {}); console.log("MOONVOZ grabando"); }
+      catch (e) { console.log("MOONVOZ no empezó: " + ((e && (e.message || e.code)) || e)); toast(e && e.code === "denied" ? "Moon no tiene permiso para usar el micrófono. Actívalo en Ajustes del Sistema → Privacidad y seguridad → Micrófono." : "No se pudo empezar a grabar.", true); return; }
       stream = { getTracks: () => [] };
       rec = { mimeType: "audio/mp4", start() {}, stop() {
         window.Capacitor.nativePromise("MoonVoice", "stop", {})
@@ -5318,6 +5319,7 @@ void main(){
     vsilent = !a; vApplyVol();
     renderVPanel();
     rec.start(); r.t0 = performance.now();
+    if (nativeVoice) console.log("MOONVOZ página en modo grabación (en " + r.at.toFixed(1) + " s)");
     vPlay(r.at);
   }
   function vStopRec() {
@@ -5356,7 +5358,7 @@ void main(){
     mPause(VM); VM.ready = false; VM.unl = false; vmusId = null;
     if (vmusUrl) { URL.revokeObjectURL(vmusUrl); vmusUrl = null; }
     if (!want) { vmusic.removeAttribute("src"); try { vmusic.load(); } catch (e) {} return true; }
-    vmusUrl = URL.createObjectURL(vmus.get(want).blob); vmusic.src = vmusUrl; vmusic.load();
+    vmusUrl = await mediaUrl(vmus.get(want).blob, vmus.get(want).name || "musica", vmus.get(want)); vmusic.src = vmusUrl; vmusic.load();
     try { await once(vmusic, "loadedmetadata", 15000); } catch (e) { return false; }
     if (!isFinite(vmusic.duration) || vmusic.duration <= 0) return false;
     vmusId = want; VM.ready = true;
@@ -6016,13 +6018,26 @@ void main(){
     } catch (e) { return null; }
     finally { URL.revokeObjectURL(url); }
   }
+  // En la app de Mac el reproductor no lee videos ni audios guardados en la memoria de la página: se pasan a la app
+  // (el mismo canal que usa «Guardar») y se reproducen desde el servidor local, como un video normal de internet.
+  async function mediaUrl(blob, name, holder) {
+    if (window.__moonMac && location.protocol === "http:") {
+      try {
+        if (!holder.natPath) holder.natPath = await natUpload(blob, natName(name || "medio", blob.type), () => {}, { cancelled: false, note: "" });
+        console.log("MOONMEDIO " + holder.natPath.split("/").pop());
+        return location.origin + "/medio/" + encodeURIComponent(holder.natPath.split("/").pop());
+      } catch (e) { console.log("MOONMEDIO falló: " + ((e && (e.message || e.code)) || e)); }
+    }
+    return URL.createObjectURL(blob);
+  }
   async function vAddSource(blob, name, id) {
     if (isImageFile(blob.type, name)) return vAddStill(blob, name, id);
     const el = document.createElement("video");
     el.playsInline = true; el.setAttribute("playsinline", ""); el.setAttribute("webkit-playsinline", ""); el.preload = "auto"; el.muted = true;
     vpool.appendChild(el);
-    const url = URL.createObjectURL(blob);
+    const hold = {}, url = await mediaUrl(blob, name, hold);
     const S = { id: id || vuid(), name, blob, el, url, dur: 0, w: 0, h: 0, thumbs: document.createElement("canvas"), small: document.createElement("canvas"), poster: "", node: null, unl: false, want: false, stored: false, forceMute: false };
+    if (hold.natPath) S.natPath = hold.natPath;
     try {
       el.src = url; el.load();
       await once(el, "loadedmetadata", 20000);

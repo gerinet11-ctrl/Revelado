@@ -19,11 +19,11 @@ final class WebViewController: UIViewController, WKUIDelegate {
         ucc.addUserScript(WKUserScript(source: MacBridge.shim, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         if ProcessInfo.processInfo.arguments.contains("-moonSelfTest") {
             ucc.addUserScript(WKUserScript(source: "window.__moonAutoTest = true;", injectionTime: .atDocumentStart, forMainFrameOnly: true))
-            // En las pruebas, lo que la página escribe en la consola sale también en el registro de la app.
-            let espejo = "(function(){var o=console.log;console.log=function(){try{window.webkit.messageHandlers.log.postMessage([].map.call(arguments,String).join(' '))}catch(e){}return o.apply(console,arguments)};window.addEventListener('error',function(e){try{window.webkit.messageHandlers.log.postMessage('ERROR '+e.message+' '+(e.filename||'')+':'+(e.lineno||''))}catch(x){}});})();"
-            ucc.addUserScript(WKUserScript(source: espejo, injectionTime: .atDocumentStart, forMainFrameOnly: true))
-            ucc.add(ConsoleLog(), name: "log")
         }
+        // Los mensajes «MOON…» y los errores de la página salen también en el registro de la app (para encontrar fallos).
+        let espejo = "(function(){var o=console.log;console.log=function(){try{var t=[].map.call(arguments,String).join(' ');if(t.indexOf('MOON')===0)window.webkit.messageHandlers.log.postMessage(t)}catch(e){}return o.apply(console,arguments)};window.addEventListener('error',function(e){try{window.webkit.messageHandlers.log.postMessage('ERROR '+e.message+' '+(e.filename||'')+':'+(e.lineno||''))}catch(x){}});window.addEventListener('unhandledrejection',function(e){try{window.webkit.messageHandlers.log.postMessage('ERROR promesa: '+((e.reason&&(e.reason.message||e.reason.code))||e.reason))}catch(x){}});})();"
+        ucc.addUserScript(WKUserScript(source: espejo, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        ucc.add(ConsoleLog(), name: "log")
         ucc.addScriptMessageHandler(bridge, contentWorld: .page, name: "moon")
         let wv = WKWebView(frame: .zero, configuration: config)
         wv.uiDelegate = self
@@ -123,14 +123,16 @@ final class AppFiles: NSObject, WKURLSchemeHandler {
         return [
             "html": "text/html; charset=utf-8", "js": "text/javascript; charset=utf-8", "css": "text/css; charset=utf-8",
             "json": "application/json", "webmanifest": "application/manifest+json", "svg": "image/svg+xml",
-            "png": "image/png", "jpg": "image/jpeg", "woff2": "font/woff2", "woff": "font/woff", "ttf": "font/ttf"
+            "png": "image/png", "jpg": "image/jpeg", "woff2": "font/woff2", "woff": "font/woff", "ttf": "font/ttf",
+            "mp4": "video/mp4", "m4v": "video/x-m4v", "mov": "video/quicktime", "webm": "video/webm",
+            "m4a": "audio/mp4", "mp3": "audio/mpeg", "aac": "audio/aac", "wav": "audio/wav", "ogg": "audio/ogg", "flac": "audio/flac"
         ][ext] ?? (UTType(filenameExtension: ext)?.preferredMIMEType ?? "application/octet-stream")
     }
 
     func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {}
 }
 
-/// Solo para las pruebas: imprime en el registro lo que la página escribe en la consola.
+/// Imprime en el registro los mensajes «MOON…» y los errores de la página.
 final class ConsoleLog: NSObject, WKScriptMessageHandler {
     func userContentController(_ ucc: WKUserContentController, didReceive message: WKScriptMessage) {
         print("MOONMAC js: \(message.body)")

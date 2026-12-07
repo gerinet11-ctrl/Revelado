@@ -75,13 +75,12 @@ final class MacWebServer {
         if let q = path.firstIndex(where: { $0 == "?" || $0 == "#" }) { path = String(path[..<q]) }
         path = path.removingPercentEncoding ?? path
         if path.isEmpty || path == "/" { path = "/index.html" }
-        if path.hasPrefix("/grabacion/") {
-            let dir = MacBridge.voiceFolder.standardizedFileURL
-            let f = dir.appendingPathComponent(String(path.dropFirst("/grabacion/".count))).standardizedFileURL
-            guard f.path.hasPrefix(dir.path + "/"), let data = try? Data(contentsOf: f) else {
-                send(c, 404, "text/plain", Data("No encontrado".utf8), head: parts[0] == "HEAD"); return
-            }
-            send(c, 200, "audio/mp4", data, head: parts[0] == "HEAD")
+        // Videos y audios que la página pasó a la app (/medio/) y grabaciones de voz (/grabacion/): se entregan por partes
+        for (prefix, dir) in [("/medio/", MoonFileStore.shared.folder), ("/grabacion/", MacBridge.voiceFolder)] where path.hasPrefix(prefix) {
+            let d = dir.standardizedFileURL
+            let f = d.appendingPathComponent(String(path.dropFirst(prefix.count))).standardizedFileURL
+            guard f.path.hasPrefix(d.path + "/") else { send(c, 404, "text/plain", Data("No encontrado".utf8), head: false); return }
+            sendFile(c, f, head, headOnly: parts[0] == "HEAD")
             return
         }
         let file = root.appendingPathComponent(String(path.dropFirst())).standardizedFileURL
@@ -90,6 +89,51 @@ final class MacWebServer {
             return
         }
         send(c, 200, AppFiles.mime(for: file), data, head: parts[0] == "HEAD")
+    }
+
+    /// Envía un archivo con soporte de «Range» (el reproductor de Apple pide los videos por trozos) y sin cargarlo entero.
+    private func sendFile(_ c: NWConnection, _ url: URL, _ head: String, headOnly: Bool) {
+        guard let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.int64Value,
+              let fh = try? FileHandle(forReadingFrom: url) else {
+            send(c, 404, "text/plain", Data("No encontrado".utf8), head: headOnly); return
+        }
+        var start: Int64 = 0, end: Int64 = max(0, size - 1), partial = false
+        for line in head.split(separator: "\r\n") where line.lowercased().hasPrefix("range:") {
+            let v = line.split(separator: "=", maxSplits: 1).last.map { String($0).trimmingCharacters(in: .whitespaces) } ?? ""
+            let ab = v.split(separator: ",").first.map(String.init) ?? ""
+            let bits = ab.split(separator: "-", omittingEmptySubsequences: false).map { String($0) }
+            if bits.count == 2 {
+                if bits[0].isEmpty, let n = Int64(bits[1]) { start = max(0, size - n) }          // los últimos n bytes
+                else if let a = Int64(bits[0]) { start = a; if let b = Int64(bits[1]) { end = min(b, size - 1) } }
+                partial = true
+            }
+        }
+        if partial && (start >= size || start > end) {
+            let h = "HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */\(size)\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+            try? fh.close()
+            c.send(content: Data(h.utf8), completion: .contentProcessed { _ in c.cancel() })
+            return
+        }
+        let len = size == 0 ? 0 : end - start + 1
+        var h = "HTTP/1.1 \(partial ? "206 Partial Content" : "200 OK")\r\nContent-Type: \(AppFiles.mime(for: url))\r\n"
+        h += "Content-Length: \(len)\r\nAccept-Ranges: bytes\r\n"
+        if partial { h += "Content-Range: bytes \(start)-\(end)/\(size)\r\n" }
+        h += "Cache-Control: no-cache\r\nConnection: close\r\n\r\n"
+        c.send(content: Data(h.utf8), completion: .contentProcessed { [weak self] _ in
+            guard !headOnly, len > 0 else { try? fh.close(); c.cancel(); return }
+            try? fh.seek(toOffset: UInt64(start))
+            self?.pump(c, fh, left: len)
+        })
+    }
+
+    private func pump(_ c: NWConnection, _ fh: FileHandle, left: Int64) {
+        guard left > 0 else { try? fh.close(); c.cancel(); return }
+        let d = fh.readData(ofLength: Int(min(left, 1 << 20)))
+        guard !d.isEmpty else { try? fh.close(); c.cancel(); return }
+        c.send(content: d, completion: .contentProcessed { [weak self] e in
+            if e != nil { try? fh.close(); c.cancel(); return }
+            self?.queue.async { self?.pump(c, fh, left: left - Int64(d.count)) }
+        })
     }
 
     private func send(_ c: NWConnection, _ code: Int, _ type: String, _ body: Data, head: Bool) {
