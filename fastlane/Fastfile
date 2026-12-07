@@ -447,6 +447,80 @@ platform :ios do
     v = Spaceship::ConnectAPI::AppStoreVersion.get(app_store_version_id: version.id)
     UI.success("ENVIADA A REVISIÓN: versión #{v.version_string} · estado #{v.app_version_state}")
   end
+  desc "Descargas: pide a Apple los informes de analítica (una foto del historial y el diario) y suma las descargas"
+  lane :descargas do
+    require "net/http"
+    require "json"
+    require "zlib"
+    require "stringio"
+    Spaceship::ConnectAPI.token = Spaceship::ConnectAPI::Token.create(
+      key_id: ENV["ASC_KEY_ID"], issuer_id: ENV["ASC_ISSUER_ID"], filepath: ENV["ASC_KEY_PATH"]
+    )
+    jwt = Spaceship::ConnectAPI.token.text
+    app = Spaceship::ConnectAPI::App.find(APP_ID)
+    http = lambda do |metodo, ruta, cuerpo = nil|
+      uri = URI(ruta.start_with?("http") ? ruta : "https://api.appstoreconnect.apple.com/#{ruta}")
+      req = metodo == :post ? Net::HTTP::Post.new(uri) : Net::HTTP::Get.new(uri)
+      req["Authorization"] = "Bearer #{jwt}" unless ruta.start_with?("http")
+      if cuerpo then req["Content-Type"] = "application/json"; req.body = JSON.generate(cuerpo) end
+      res = Net::HTTP.start(uri.host, uri.port, use_ssl: true) { |h| h.request(req) }
+      [res.code.to_i, res.body]
+    end
+    todos = lambda do |ruta|
+      datos = []
+      while ruta
+        code, body = http.call(:get, ruta)
+        UI.user_error!("Apple respondió #{code}: #{body.to_s[0, 500]}") unless code == 200
+        j = JSON.parse(body); datos += j["data"] || []; ruta = j.dig("links", "next")
+      end
+      datos
+    end
+
+    peticiones = todos.call("v1/apps/#{app.id}/analyticsReportRequests")
+    %w[ONE_TIME_SNAPSHOT ONGOING].each do |tipo|
+      next if peticiones.any? { |r| r.dig("attributes", "accessType") == tipo && !r.dig("attributes", "stoppedDueToInactivity") }
+      code, body = http.call(:post, "v1/analyticsReportRequests", { data: { type: "analyticsReportRequests",
+        attributes: { accessType: tipo }, relationships: { app: { data: { type: "apps", id: app.id } } } } })
+      UI.message("Petición #{tipo}: #{code == 201 ? "creada" : "Apple respondió #{code}: #{body.to_s[0, 400]}"}")
+    end
+    peticiones = todos.call("v1/apps/#{app.id}/analyticsReportRequests")
+    porfecha = Hash.new(0); porpais = Hash.new(0); portipo = Hash.new(0); vistos = {}
+    peticiones.each do |pet|
+      UI.message("PETICIÓN #{pet.dig("attributes", "accessType")} creada")
+      informes = todos.call("v1/analyticsReportRequests/#{pet["id"]}/reports?filter[category]=COMMERCE")
+      inf = informes.find { |r| r.dig("attributes", "name").to_s =~ /App Downloads Standard/i }
+      unless inf
+        UI.message("  todavía sin informe de descargas (Apple tarda 1 o 2 días en prepararlo)")
+        next
+      end
+      instancias = todos.call("v1/analyticsReports/#{inf["id"]}/instances")
+      UI.message("  informes listos: #{instancias.length}")
+      instancias.each do |ins|
+        todos.call("v1/analyticsReportInstances/#{ins["id"]}/segments").each do |seg|
+          url = seg.dig("attributes", "url"); next unless url
+          code, body = http.call(:get, url); next unless code == 200
+          texto = (Zlib::GzipReader.new(StringIO.new(body)).read rescue body)
+          lineas = texto.force_encoding("UTF-8").lines.map { |l| l.chomp.split("\t") }
+          cab = lineas.shift || []
+          i_fecha, i_tipo, i_pais, i_n = cab.index("Date"), cab.index("Download Type"), cab.index("Territory"), cab.index("Counts")
+          next unless i_fecha && i_n
+          lineas.each do |c|
+            clave = c.join("|"); next if vistos[clave]; vistos[clave] = true   # la foto y el diario pueden repetir filas
+            n = c[i_n].to_i
+            porfecha[c[i_fecha]] += n; porpais[i_pais ? c[i_pais] : "?"] += n; portipo[i_tipo ? c[i_tipo] : "?"] += n
+          end
+        end
+      end
+    end
+    if porfecha.empty?
+      UI.important("DESCARGAS: Apple todavía no tiene el informe listo. Vuelve a consultar mañana.")
+    else
+      UI.success("DESCARGAS TOTALES: #{porfecha.values.sum}")
+      porfecha.sort.each { |f, n| UI.message("  #{f}: #{n}") }
+      UI.message("POR TIPO: " + portipo.sort_by { |_, n| -n }.map { |k, n| "#{k}=#{n}" }.join(" · "))
+      UI.message("POR PAÍS: " + porpais.sort_by { |_, n| -n }.first(15).map { |k, n| "#{k}=#{n}" }.join(" · "))
+    end
+  end
   desc "Muestra los grupos de TestFlight y el estado de revisión de cada compilación (sin mostrar correos)"
   lane :estado do
     Spaceship::ConnectAPI.token = Spaceship::ConnectAPI::Token.create(
