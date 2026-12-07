@@ -40,6 +40,11 @@ final class WebViewController: UIViewController, WKUIDelegate {
         webView.load(URLRequest(url: URL(string: "moon://app/index.html")!))
         // Solo en las pruebas automáticas: informe del estado de la página.
         if ProcessInfo.processInfo.arguments.contains("-moonSelfTest") {
+            // A los 18 s: cierra la bienvenida y abre el editor de fotos con la foto de ejemplo (para la captura).
+            DispatchQueue.main.asyncAfter(deadline: .now() + 18) { [weak self] in
+                let js = "(function(){var m=document.getElementById('wl-modal');if(m)m.hidden=true;var f=document.getElementById('home-foto');if(f)f.click();setTimeout(function(){var s=document.getElementById('home-sample');if(s)s.click();},800);return 'ok';})()"
+                self?.webView.evaluateJavaScript(js) { r, e in print("MOONMAC abrir editor: \(String(describing: r)) \(String(describing: e))") }
+            }
             for delay in [6.0, 14.0, 40.0] {
                 DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
                     let js = "JSON.stringify({plat: window.Capacitor && window.Capacitor.getPlatform(), splash: (document.getElementById('splash')||{}).hidden, ancho: innerWidth, alto: innerHeight, title: document.title, errs: window.__errs || []})"

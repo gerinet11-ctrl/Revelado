@@ -5,6 +5,7 @@ import UIKit
 @main
 class AppDelegate: UIResponder, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        setvbuf(stdout, nil, _IOLBF, 0)   // el registro se escribe línea a línea (para las pruebas)
         // Calienta la gráfica en segundo plano: así el primer guardado de video no espera a que se prepare.
         DispatchQueue.global(qos: .utility).async { _ = try? MoonRenderer.shared() }
         return true

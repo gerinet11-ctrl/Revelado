@@ -34,12 +34,14 @@ jobs:
           echo "App: $APP"; ls "$APP/Contents/Resources/web" | head
           "$APP/Contents/MacOS/Moon" -moonSelfTest > "$RUNNER_TEMP/app.log" 2>&1 &
           PID=$!
-          sleep 20; screencapture -x "$RUNNER_TEMP/mac-20s.png" || true
-          sleep 40; screencapture -x "$RUNNER_TEMP/mac-60s.png" || true
+          osascript -e 'tell application "System Events" to set frontmost of (first process whose unix id is '$PID') to true' 2>/dev/null || true
+          sleep 14; screencapture -x "$RUNNER_TEMP/inicio.png" || true
+          sleep 16; screencapture -x "$RUNNER_TEMP/editor.png" || true
+          sleep 45
           kill $PID 2>/dev/null || true
           grep -aE "MOONMAC|MOONTEST|MOONNATIVE" "$RUNNER_TEMP/app.log" | head -80 || true
           # Las capturas van en el registro (reducidas y en texto) para poder verlas sin adjuntos
-          for f in mac-20s mac-60s; do
+          for f in inicio editor; do
             [ -f "$RUNNER_TEMP/$f.png" ] || continue
             sips -s format jpeg -s formatOptions 55 -Z 1100 "$RUNNER_TEMP/$f.png" --out "$RUNNER_TEMP/$f.jpg" >/dev/null
             echo "CAPTURA-INICIO $f"; base64 -i "$RUNNER_TEMP/$f.jpg" | fold -w 4000 | sed 's/^/CAPTURA /'; echo "CAPTURA-FIN $f"
