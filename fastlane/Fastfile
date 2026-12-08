@@ -350,7 +350,10 @@ platform :ios do
     ios = Spaceship::ConnectAPI::Platform::IOS
     nueva = ENV["VERSION"].to_s
     numero = ENV["BUILD"].to_s
-    novedades = ENV["NOVEDADES"].to_s
+    # Novedades: fastlane/novedades/es.txt y en.txt (o NOVEDADES para todos los idiomas)
+    leer = ->(f) { x = File.expand_path("novedades/#{f}", __dir__); File.exist?(x) ? File.read(x).strip : "" }
+    novedades = ENV["NOVEDADES"].to_s.empty? ? leer.call("es.txt") : ENV["NOVEDADES"].to_s
+    novedades_en = ENV["NOVEDADES"].to_s.empty? ? leer.call("en.txt") : ENV["NOVEDADES"].to_s
     UI.user_error!("Faltan VERSION, BUILD o NOVEDADES") if nueva.empty? || numero.empty? || novedades.empty?
 
     # 1. La versión nueva (o la que ya esté en preparación)
@@ -380,7 +383,7 @@ platform :ios do
 
     # 3. Novedades en cada idioma de la ficha
     version.get_app_store_version_localizations.each do |loc|
-      loc.update(attributes: { whats_new: novedades })
+      loc.update(attributes: { whats_new: loc.locale.start_with?("en") && !novedades_en.empty? ? novedades_en : novedades })
       UI.success("Novedades escritas (#{loc.locale})")
     end
 

@@ -1,0 +1,7 @@
+Novedades:
+• Subtítulos automáticos: Moon escucha lo que se dice en tu video y pone el texto solo, en el momento justo. Reconoce el idioma sin que tengas que elegirlo.
+• Elige la calidad del video al guardar: 720p, 1080p o 4K.
+• Al juntar clips, el video se guarda con la resolución del mejor clip.
+• Pega fotos y videos copiados directamente en el editor.
+• Las barras de ajuste van más fluidas.
+• Mejoras de estabilidad.
