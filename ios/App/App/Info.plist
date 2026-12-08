@@ -68,6 +68,8 @@
 	<string>Dark</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Moon pasa a texto lo que se dice en tus videos para crear subtítulos automáticos.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Moon guarda en tu galería las fotos y los videos que editas.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

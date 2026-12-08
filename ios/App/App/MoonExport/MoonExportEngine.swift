@@ -444,6 +444,10 @@ final class MoonRenderer {
 
         // Textos y stickers
         let T = time * p.speed
+        // Se sueltan de la memoria los textos que ya pasaron (con subtítulos automáticos pueden ser decenas)
+        plan.lock.lock()
+        for k in Array(plan.overlayTextures.keys) where k < p.overlays.count && p.overlays[k].t1 < T - 1 { plan.overlayTextures[k] = nil }
+        plan.lock.unlock()
         enc.setRenderPipelineState(textPipe)
         for (oi, o) in p.overlays.enumerated() {
             guard T >= o.t0 - 0.02 && T < o.t1 else { continue }

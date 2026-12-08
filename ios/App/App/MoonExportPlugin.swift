@@ -19,7 +19,8 @@ public class MoonExportPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "progress", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "cancel", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "clean", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "selfTestVideo", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "selfTestVideo", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "transcribe", returnType: CAPPluginReturnPromise)
     ]
 
     private let io = DispatchQueue(label: "moon.export.io")
@@ -110,6 +111,22 @@ public class MoonExportPlugin: CAPPlugin, CAPBridgedPlugin {
         io.async {
             do { call.resolve(["path": try MoonExporter.makeTestVideo(seconds: 3).path]) }
             catch { call.reject(error.localizedDescription, "failed") }
+        }
+    }
+
+    /// Subtítulos automáticos: palabras dichas en un tramo de un archivo (ver MoonCaptions).
+    @objc func transcribe(_ call: CAPPluginCall) {
+        guard let path = call.getString("path") else { call.reject("Falta el archivo", "failed"); return }
+        let start = call.getDouble("start") ?? 0, end = call.getDouble("end") ?? 1e9
+        let locale = call.getString("locale") ?? "es-ES"
+        Task {
+            do {
+                let r = try await MoonCaptions.transcribe(path: path, start: start, end: end, locale: locale)
+                call.resolve(["words": r.words, "onDevice": r.onDevice])
+            } catch {
+                let (m, c) = MoonCaptions.describe(error)
+                call.reject(m, c)
+            }
         }
     }
 

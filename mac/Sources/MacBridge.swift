@@ -125,6 +125,19 @@ final class MacBridge: NSObject, WKScriptMessageHandlerWithReply {
             }
         case "export":
             export(call)
+        case "transcribe":
+            guard let path = call.string("path") else { call.reject("Falta el archivo", "failed"); return }
+            let start = call.opts["start"] as? Double ?? 0, end = call.opts["end"] as? Double ?? 1e9
+            let locale = call.string("locale") ?? "es-ES"
+            Task {
+                do {
+                    let r = try await MoonCaptions.transcribe(path: path, start: start, end: end, locale: locale)
+                    call.resolve(["words": r.words, "onDevice": r.onDevice])
+                } catch {
+                    let (m, c) = MoonCaptions.describe(error)
+                    call.reject(m, c)
+                }
+            }
         default:
             call.reject("Método desconocido: \(method)", "unimplemented")
         }

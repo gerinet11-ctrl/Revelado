@@ -4321,8 +4321,15 @@ window.__errs = []; addEventListener("error", e => { window.__errs.push(String(e
     loadFiles(list);
   });
   window.addEventListener("paste", e => {
-    const items = [...(e.clipboardData?.items || [])].filter(i => i.type.startsWith("image/"));
-    if (items.length) loadFiles(items.map(i => i.getAsFile()));
+    const t = e.target;
+    if (t && (t.tagName === "TEXTAREA" || (t.tagName === "INPUT" && !/^(range|checkbox|button)$/.test(t.type)) || t.isContentEditable)) return;   // pegar texto en un campo
+    const files = [...(e.clipboardData?.items || [])].filter(i => i.kind === "file" && /^(image|video)\//.test(i.type)).map(i => i.getAsFile()).filter(Boolean);
+    if (!files.length) return;
+    e.preventDefault();
+    const vids = files.filter(f => /^video\//.test(f.type));
+    if (!$("vapp").hidden) { vAddClips(files); toast(files.length === 1 ? "Añadido al video." : `Añadidos ${files.length} archivos al video.`); return; }
+    if (vids.length && !$("home").hidden) { vNewProject(files); return; }
+    loadFiles(files.filter(f => /^image\//.test(f.type)));
   });
 
   /* ================= Atajos ================= */
@@ -4876,7 +4883,7 @@ window.__errs = []; addEventListener("error", e => { window.__errs.push(String(e
   const VSTYLES = [["outline", "Borde"], ["plain", "Sombra"], ["box", "Fondo"]];
   const VANIMS = [["none", "Sin animación"], ["fade", "Suave"], ["pop", "Salto"], ["rise", "Subir"]];
   const VSTICKERS = ["❤️", "😂", "😍", "🔥", "✨", "🎉", "👍", "⭐", "🌙", "🚀", "💯", "🎵", "😎", "🥳", "👏", "💛"];
-  const vDefaults = () => ({ ver: 2, adj: Object.fromEntries(VADJ.map(k => [k, 0])), preset: "original", presetAmount: 100, speed: 1, vol: 100, format: "original", fit: "cover", trDur: 0.5, clips: [], texts: [], music: null });
+  const vDefaults = () => ({ ver: 2, adj: Object.fromEntries(VADJ.map(k => [k, 0])), preset: "original", presetAmount: 100, speed: 1, vol: 100, format: "original", fit: "cover", res: 0, trDur: 0.5, clips: [], texts: [], music: null });
 
   let vs = vDefaults();            // lo que se guarda del proyecto (y lo que deshacer/rehacer restaura)
   let vproj = null, vindex = [];   // proyecto abierto y lista de proyectos guardados
@@ -5097,6 +5104,7 @@ void main(){
       if (vs.fit === "cover") { if (wide) { H = vh; W = vh * f.r; } else { W = vw; H = vw / f.r; } }
       else { if (wide) { W = vw; H = vw / f.r; } else { H = vh; W = vh * f.r; } }
     }
+    if (vs.res > 0) { const r = vs.res / Math.min(W, H); W *= r; H *= r; }   // calidad elegida: 720p, 1080p o 4K (lado corto)
     const k = Math.min(1, max / Math.max(W, H));
     return { w: even(W * k), h: even(H * k) };
   }
@@ -5658,6 +5666,59 @@ void main(){
   $("v-undo").addEventListener("click", vUndo); $("v-redo").addEventListener("click", vRedo);
 
   /* ---- Textos: añadir, elegir y mover con el dedo ---- */
+  /* ---- Subtítulos automáticos: lo que se dice en los clips, como textos en el momento justo ---- */
+  let vSubLang = (() => { try { const v = localStorage.getItem("moon-subs-lang"); if (v) return v; } catch (e) {} return /^en/i.test(navigator.language || "") ? "en-US" : "es-ES"; })();
+  let vsubs = null;
+  async function vAutoSubs() {
+    if (!vs.clips.length || vrun || vsubs) return;
+    vPause();
+    const run = vsubs = { cancelled: false, note: "" };
+    const fill = f => { $("vbusy-fill").style.width = Math.round(clamp(f, 0, 1) * 100) + "%"; };
+    vBusy("Creando subtítulos…", "Moon escucha lo que se dice en tus clips y lo pasa a texto. La primera vez pide permiso.", { bar: true, cancel: true });
+    const words = [];
+    let onDevice = true, sinAudio = 0;
+    try {
+      for (let i = 0; i < vs.clips.length; i++) {
+        if (run.cancelled) return;
+        const c = vs.clips[i], S = srcOf(c);
+        fill(i / vs.clips.length);
+        $("vbusy-text").textContent = `Creando subtítulos… clip ${i + 1} de ${vs.clips.length}`;
+        if (!S || S.still) continue;
+        if (!S.natPath) S.natPath = await natUpload(S.blob, natName(S.name || S.id, S.blob && S.blob.type), () => {}, run);
+        if (run.cancelled) return;
+        const r = await nat("transcribe", { path: S.natPath, start: c.s, end: c.e, locale: vSubLang });
+        if (r.onDevice === false) onDevice = false;
+        const ws = r.words || [];
+        if (!ws.length) sinAudio++;
+        const base = vlay.starts[i] || 0, len = clipLen(c);
+        ws.forEach(w => { if (w.t < len) words.push({ t0: base + w.t, t1: base + Math.min(len, w.t + w.d), w: String(w.w || "").trim() }); });
+      }
+    } catch (e) {
+      if (vsubs === run) { vsubs = null; vBusyOff(); }
+      if (run.cancelled) return;
+      const code = e && e.code;
+      toast(code === "denied" ? "Moon no tiene permiso para el reconocimiento de voz. Actívalo en Ajustes → Moon." :
+        code === "unavailable" ? ((e.message || "El reconocimiento de voz no está disponible ahora.") + " Prueba de nuevo en un momento.") :
+        "No se pudieron crear los subtítulos: " + ((e && e.message) || e), true);
+      return;
+    }
+    if (vsubs !== run) return;
+    vsubs = null; vBusyOff();
+    // Frases cortas: hasta 6 palabras o unos 34 letras, cortando en pausas y en el final de cada frase
+    const out = [];
+    let cur = null;
+    for (const w of words.filter(x => x.w).sort((a, b) => a.t0 - b.t0)) {
+      if (cur && (w.t0 - cur.t1 > 0.7 || cur.n >= 6 || (cur.text + " " + w.w).length > 34 || /[.!?…]$/.test(cur.text))) { out.push(cur); cur = null; }
+      if (!cur) cur = { t0: w.t0, t1: w.t1, text: w.w, n: 1 }; else { cur.t1 = w.t1; cur.text += " " + w.w; cur.n++; }
+    }
+    if (cur) out.push(cur);
+    out.forEach((p, i) => { const nx = out[i + 1]; p.t1 = Math.max(p.t1 + 0.25, p.t0 + 0.8); if (nx) p.t1 = Math.min(p.t1, nx.t0); p.t1 = Math.min(p.t1, vlay.total); });
+    if (!out.length) { toast(sinAudio ? "No se oyó a nadie hablando en los clips." : "No se encontraron palabras.", true); return; }
+    vs.texts = vs.texts.filter(t => !t.auto);         // se cambian los subtítulos automáticos anteriores
+    out.forEach(p => vs.texts.push({ id: vuid(), text: p.text, x: 0.5, y: 0.84, size: 0.055, color: "#ffffff", style: "outline", font: "display", anim: "none", t0: p.t0, t1: p.t1, auto: true }));
+    vtsel = null; vdirty = true; renderVPanel(); vSyncTrim(); vCommit();
+    toast(`Listo: ${out.length} subtítulo${out.length === 1 ? "" : "s"}. Toca uno en el video para corregirlo o moverlo.` + (onDevice ? "" : " (Se usó el reconocimiento de voz de Apple por internet.)"));
+  }
   function vAddText(sticker) {       // sin argumento, un texto para escribir; con un emoji, un sticker
     vPause();
     let t0 = Math.floor(vNow() * 10) / 10;
@@ -5779,10 +5840,16 @@ void main(){
       const t = vs.texts.find(x => x.id === vtsel);
       const list = vs.texts.length > (t ? 1 : 0) ? `<div class="vrow" id="v-text-list"></div>` : "";
       if (!t) {
-        body.innerHTML = `<div class="vrow"><button class="btn primary" id="v-text-add">${VI(IC_PLUS)}Añadir texto</button></div>${list}
+        const subsOk = isNative && !vnatOff;
+        body.innerHTML = `<div class="vrow"><button class="btn primary" id="v-text-add">${VI(IC_PLUS)}Añadir texto</button>
+            <button class="btn" id="v-subs" ${subsOk && vs.clips.length ? "" : "disabled"}>${VI('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 11h3M12 11h5M7 15h6M15 15h2"/>')}Subtítulos automáticos</button>
+            <span class="vsep"></span><button class="chip text" data-lang="es-ES" aria-pressed="${vSubLang === "es-ES"}">Español</button><button class="chip text" data-lang="en-US" aria-pressed="${vSubLang === "en-US"}">English</button></div>
+          ${subsOk ? "" : `<div class="vinfo">Los subtítulos automáticos funcionan en la app de iPhone y de Mac.</div>`}${list}
           <div class="vrow" id="v-stickers">${VSTICKERS.map(e => `<button class="vstk" data-stk="${e}">${e}</button>`).join("")}</div>
           <div class="vinfo">Toca «Añadir texto» o un sticker. Aparece donde está la línea blanca y lo mueves con el dedo.</div>`;
         body.querySelectorAll("[data-stk]").forEach(b => b.addEventListener("click", () => vAddText(b.dataset.stk)));
+        body.querySelectorAll("[data-lang]").forEach(b => b.addEventListener("click", () => { vSubLang = b.dataset.lang; try { localStorage.setItem("moon-subs-lang", vSubLang); } catch (e) {} renderVPanel(); }));
+        const sb = $("v-subs"); if (sb) sb.addEventListener("click", vAutoSubs);
       } else {
         body.innerHTML = `<div class="vrow"><input class="vinput" id="v-text-in" type="text" maxlength="140" placeholder="Escribe aquí" autocomplete="off" enterkeyhint="done">
             <button class="btn" id="v-text-del">Borrar</button>
@@ -5928,6 +5995,7 @@ void main(){
     } else if (vtab === "formato") {
       const fit = vs.format !== "original" || vMixed();
       body.innerHTML = `<div class="vrow">${VFORMATS.map(f => `<button class="chip text" data-f="${f.id}" aria-pressed="${vs.format === f.id}">${f.label}</button>`).join("")}</div>
+        <div class="vrow" id="v-res"><span class="vinfo" style="margin:0 4px 0 0">Calidad</span>${[[0, "Automática"], [720, "720p"], [1080, "1080p"], [2160, "4K"]].filter(([r]) => r < 2160 || (isNative && !vnatOff)).map(([r, l]) => `<button class="chip text" data-r="${r}" aria-pressed="${(vs.res || 0) === r}">${l}</button>`).join("")}</div>
         <div class="seg text" id="v-fit" ${fit ? "" : "hidden"}><button data-fit="cover" aria-pressed="${vs.fit === "cover"}">Recortar para llenar</button><button data-fit="contain" aria-pressed="${vs.fit === "contain"}">Entero con fondo negro</button></div>
         <div class="ctl"><label for="v-zoom">Acercar</label><output id="v-zoom-out"></output>
           <input type="range" id="v-zoom" min="100" max="300" step="5"></div>
@@ -5946,6 +6014,7 @@ void main(){
       zshow();
       body.querySelectorAll("[data-f]").forEach(b => b.addEventListener("click", () => { vs.format = b.dataset.f; vResize(); vCommit(); renderVPanel(); }));
       body.querySelectorAll("#v-fit button").forEach(b => b.addEventListener("click", () => { vs.fit = b.dataset.fit; vResize(); vCommit(); renderVPanel(); }));
+      body.querySelectorAll("#v-res [data-r]").forEach(b => b.addEventListener("click", () => { vs.res = +b.dataset.r; vResize(); vCommit(); renderVPanel(); }));
       const o = vOutDims(isNative && !vnatOff ? VNATMAX : VMAX); $("v-format-info").innerHTML = `Se guardará a <b>${o.w} × ${o.h} px</b>.`;
     }
   }
@@ -6581,6 +6650,7 @@ void main(){
     toast("Guardado cancelado.");
   }
   $("vbusy-cancel").addEventListener("click", () => {
+    if (vsubs) { const r = vsubs; r.cancelled = true; try { if (r.xhr) r.xhr.abort(); } catch (e) {} vsubs = null; vBusyOff(); toast("Subtítulos cancelados."); return; }
     if (vnat) {
       const r = vnat; r.cancelled = true;
       try { if (r.xhr) r.xhr.abort(); } catch (e) {}
