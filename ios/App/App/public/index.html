@@ -1883,6 +1883,14 @@ window.__errs = []; addEventListener("error", e => { window.__errs.push(String(e
   let appliedEdits = 0;
 
   const $ = id => document.getElementById(id);
+  // Algunos navegadores (el del Mac) avisan «cambio» muchas veces mientras se arrastra una barra; cada aviso guarda
+  // el historial y redibuja en calidad completa, y el arrastre va a saltos. Mientras se arrastra se guardan para el final.
+  let rangeDrag = null;
+  document.addEventListener("pointerdown", e => { const t = e.target; if (t && t.matches && t.matches("input[type=range]")) rangeDrag = t; }, true);
+  const rangeEnd = () => { const r = rangeDrag; rangeDrag = null; if (r && r._pendChange) { r._pendChange = false; r.dispatchEvent(new Event("change", { bubbles: true })); } };
+  document.addEventListener("pointerup", rangeEnd, true);
+  document.addEventListener("pointercancel", rangeEnd, true);
+  document.addEventListener("change", e => { if (rangeDrag && e.target === rangeDrag && e.isTrusted) { e.stopImmediatePropagation(); rangeDrag._pendChange = true; } }, true);
   // En el Mac el atajo es ⌘ (Comando), no Ctrl.
   const MODK = (window.__moonMac || (/Mac/.test(navigator.platform) && !("ontouchend" in document))) ? "⌘" : "Ctrl";
   // App de Mac: los archivos elegidos se copian a la memoria antes de usarlos (WebKit en el Mac a veces no logra leer
@@ -2484,6 +2492,7 @@ window.__errs = []; addEventListener("error", e => { window.__errs.push(String(e
     if (!workCanvas) return;
     const mode = viewMode();
     const useDraft = draft && draftCanvas && (mode === "normal" || mode === "crop");
+    const t0 = performance.now();
     const src = useDraft ? draftCanvas : workCanvas;
     const p = comparing ? null : effectiveParams(previewState || state);
     if (mode === "normal" && state.format) {
@@ -2517,6 +2526,11 @@ window.__errs = []; addEventListener("error", e => { window.__errs.push(String(e
     const tag = $("mode-tag");
     tag.hidden = comparing || mode === "normal";
     tag.textContent = mode === "crop" ? "Arrastra los bordes o las esquinas para recortar" : mode === "paint" ? (activeTab === "ajustes" ? "Pinta encima del sujeto principal" : "Pinta la zona que quieras suavizar") : "Pinta lo que quieras borrar";
+    if (useDraft) {                                   // fluidez al arrastrar: ajusta el tamaño de la copia para el próximo paso
+      const ms = performance.now() - t0;
+      if (ms > 40 && draftMax > 480) { draftMax = Math.max(480, Math.round(draftMax * 0.75)); rebuildDraft(); }
+      else if (ms < 12 && draftMax < DRAFT_MAX) { draftMax = Math.min(DRAFT_MAX, Math.round(draftMax * 1.25)); rebuildDraft(); }
+    }
   }
 
   function layoutView() {
@@ -2546,13 +2560,19 @@ window.__errs = []; addEventListener("error", e => { window.__errs.push(String(e
     if (!thumbCanvas) thumbCanvas = document.createElement("canvas");
     thumbCanvas.width = Math.max(1, Math.round(w * ts)); thumbCanvas.height = Math.max(1, Math.round(h * ts));
     thumbCanvas.getContext("2d").drawImage(workCanvas, 0, 0, thumbCanvas.width, thumbCanvas.height);
-    const ds = Math.min(1, DRAFT_MAX / Math.max(workCanvas.width, workCanvas.height));
+    rebuildDraft();
+  }
+  function rebuildDraft() {
+    if (!workCanvas) return;
+    const ds = Math.min(1, draftMax / Math.max(workCanvas.width, workCanvas.height));
     if (!draftCanvas) draftCanvas = document.createElement("canvas");
     draftCanvas.width = Math.max(1, Math.round(workCanvas.width * ds)); draftCanvas.height = Math.max(1, Math.round(workCanvas.height * ds));
     const dctx = draftCanvas.getContext("2d"); dctx.imageSmoothingQuality = "high";
     dctx.drawImage(workCanvas, 0, 0, draftCanvas.width, draftCanvas.height);
   }
   let draftCanvas = null;
+  // Tamaño de la copia de arrastre: baja si el equipo tarda en dibujar cada paso y vuelve a subir si va sobrado.
+  let draftMax = DRAFT_MAX;
 
   // Cada foto abierta es un «documento» con su propia edición, historial y borrados.
   // Solo la foto activa tiene lienzos grandes en memoria; las demás guardan la imagen original
@@ -4292,7 +4312,13 @@ window.__errs = []; addEventListener("error", e => { window.__errs.push(String(e
   window.addEventListener("dragleave", () => { dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) overlay.hidden = true; });
   window.addEventListener("drop", e => {
     e.preventDefault(); dragDepth = 0; overlay.hidden = true;
-    loadFiles(e.dataTransfer?.files);
+    const list = [...(e.dataTransfer?.files || [])];
+    const isVid = f => /^video\//.test(f.type) || /\.(mp4|mov|m4v|webm)$/i.test(f.name || "");
+    const isImg = f => /^image\//.test(f.type) || /\.(jpe?g|png|heic|heif|webp|gif|avif)$/i.test(f.name || "");
+    if (!list.length) return;
+    if (!$("vapp").hidden) { const ok = list.filter(f => isVid(f) || isImg(f)); if (ok.length) vAddClips(ok); return; }   // en el editor de video: se añaden como clips
+    if (list.some(isVid)) { vNewProject(list.filter(f => isVid(f) || isImg(f))); return; }                           // hay videos: proyecto de video nuevo
+    loadFiles(list);
   });
   window.addEventListener("paste", e => {
     const items = [...(e.clipboardData?.items || [])].filter(i => i.type.startsWith("image/"));
@@ -4302,6 +4328,19 @@ window.__errs = []; addEventListener("error", e => { window.__errs.push(String(e
   /* ================= Atajos ================= */
   window.addEventListener("keydown", e => {
     const mod = e.ctrlKey || e.metaKey;
+    const typing = e.target && (e.target.tagName === "TEXTAREA" || (e.target.tagName === "INPUT" && !/^(range|checkbox|button)$/.test(e.target.type)) || e.target.isContentEditable);
+    if (!$("vapp").hidden && !typing) {             // editor de video
+      const k = e.key.toLowerCase();
+      if (mod && k === "z") { e.preventDefault(); e.stopImmediatePropagation(); (e.shiftKey ? vRedo : vUndo)(); return; }
+      if (mod && k === "s") { e.preventDefault(); e.stopImmediatePropagation(); $("v-save").click(); return; }
+      if (!mod && e.code === "Space") { e.preventDefault(); e.stopImmediatePropagation(); vToggle(); return; }
+      if (!mod && (e.key === "ArrowLeft" || e.key === "ArrowRight") && e.target.type !== "range" && vs.clips.length) {
+        e.preventDefault(); if (vplaying) vPause();
+        vScrubTo(clamp(vNow() + (e.key === "ArrowRight" ? 1 : -1) * (e.shiftKey ? 1 : 0.1), 0, vlay.total)); vSyncTime(); return;
+      }
+      return;
+    }
+    if (mod && !typing && e.key.toLowerCase() === "s" && $("home").hidden) { e.preventDefault(); $("export-open").click(); return; }   // editor de fotos: guardar
     if (!mod) {
       if (e.key === "Escape" && !$("export-modal").hidden) closeExport();
       return;
@@ -5043,8 +5082,14 @@ void main(){
     return p;
   }
   const even = v => Math.max(2, Math.round(v / 2) * 2);
-  function vOutDims(max = VMAX) {       // el tamaño lo marca el primer clip, o el formato elegido
-    const S = vs.clips[0] ? srcOf(vs.clips[0]) : null, vw = S ? S.w : 16, vh = S ? S.h : 9;
+  function vOutDims(max = VMAX) {       // el tamaño lo marcan los clips (ver abajo), o el formato elegido
+    const S = vs.clips[0] ? srcOf(vs.clips[0]) : null;
+    let vw = S ? S.w : 16, vh = S ? S.h : 9;
+    // La forma la marca el primer clip, pero si otro video tiene más resolución se usa la suya (antes un primer clip
+    // pequeño dejaba todo el video pequeño).
+    let big = Math.max(vw, vh);
+    vs.clips.forEach(c => { const T = srcOf(c); if (T && !T.still) big = Math.max(big, T.w || 0, T.h || 0); });
+    if (S && !S.still && big > Math.max(vw, vh)) { const sc = big / Math.max(vw, vh); vw *= sc; vh *= sc; }
     let W = vw, H = vh;
     const f = VFORMATS.find(x => x.id === vs.format);
     if (f && f.r) {
@@ -6376,13 +6421,13 @@ void main(){
           voice: vs.voice && vmus.get(vs.voice.id) && vs.voice.vol > 0 ? { file: vmus.get(vs.voice.id).natPath, at: vs.voice.at, dur: vs.voice.dur, vol: vs.voice.vol } : null,
         };
         if (proj.clips.some(c => !c.file)) throw natErr("failed", "Falta un archivo");
-        $("vbusy-text").textContent = "Guardando el video… 0%";
+        $("vbusy-text").textContent = "Guardando el video… 30%";
         let lastFrac = -1, lastMove = performance.now();
         poll = setInterval(async () => {
           try {
             const r = await nat("progress");
             if (r.fraction !== lastFrac) { lastFrac = r.fraction; lastMove = performance.now(); }
-            setBar(0.3 + r.fraction * 0.7); $("vbusy-text").textContent = "Guardando el video… " + Math.round(r.fraction * 100) + "%";
+            setBar(0.3 + r.fraction * 0.7); $("vbusy-text").textContent = "Guardando el video… " + Math.round((0.3 + r.fraction * 0.7) * 100) + "%";
             if (performance.now() - lastMove > 60000 && !run.cancelled) { run.stalled = true; nat("cancel").catch(() => {}); }
           } catch (e) {}
         }, 400);
