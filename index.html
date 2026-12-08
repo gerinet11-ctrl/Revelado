@@ -1913,6 +1913,7 @@ window.__errs = []; addEventListener("error", e => { window.__errs.push(String(e
       [/En el ordenador se descarga en tu carpeta de descargas\. En el iPhone se abre el menú de compartir: elige «Guardar imagen» y la foto va a Fotos\./g, "Se guarda en tu app Fotos."],
       [/En el iPhone se abre el menú de compartir: elige «Guardar video» y va a Fotos\./g, "Se guarda en tu app Fotos."],
       [/de tu galería/g, "de tu Mac"],
+      [/Actívalo en Ajustes → Moon → Fotos/g, "Actívalo en Ajustes del Sistema → Privacidad y seguridad → Fotos → Moon"],
       [/\bToca /g, "Pulsa "], [/ toca /g, " pulsa "], [/\bToca «/g, "Pulsa «"]
     ] : null;
   if (FR) {
@@ -6529,7 +6530,13 @@ void main(){
             const r = await nat("progress");
             if (r.fraction !== lastFrac) { lastFrac = r.fraction; lastMove = performance.now(); }
             setBar(0.3 + r.fraction * 0.7); $("vbusy-text").textContent = "Guardando el video… " + Math.round((0.3 + r.fraction * 0.7) * 100) + "%";
-            if (performance.now() - lastMove > 60000 && !run.cancelled) { run.stalled = true; nat("cancel").catch(() => {}); }
+            const quieto = performance.now() - lastMove;
+            // Sin avanzar al principio: casi siempre es el aviso del sistema pidiendo acceso a Fotos, que espera respuesta.
+            $("vbusy-note").textContent = !(r.fraction > 0) && quieto > 3000
+              ? "Si ves un aviso pidiendo acceso a Fotos, pulsa «Permitir» para que se pueda guardar."
+              : "No cierres la app hasta que termine.";
+            // Se da por atascado si deja de avanzar a mitad (1 min); al principio se espera más, por si el aviso sigue abierto.
+            if (quieto > (r.fraction > 0 ? 60000 : 300000) && !run.cancelled) { run.stalled = true; nat("cancel").catch(() => {}); }
           } catch (e) {}
         }, 400);
         try {
