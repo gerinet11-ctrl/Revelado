@@ -106,6 +106,7 @@ enum MoonCaptions {
     private static func recognize(_ url: URL, _ rec: SFSpeechRecognizer) async throws -> [[String: Any]] {
         let req = SFSpeechURLRecognitionRequest(url: url)
         req.shouldReportPartialResults = false
+        req.contextualStrings = ["Moon", "Moon Edit"]   // el nombre de la app (si no, «Moon» sale como «modo»)
         if rec.supportsOnDeviceRecognition { req.requiresOnDeviceRecognition = true }
         if #available(iOS 16.0, macOS 13.0, *) { req.addsPunctuation = true }
         final class Once { var done = false; var task: SFSpeechRecognitionTask? }
