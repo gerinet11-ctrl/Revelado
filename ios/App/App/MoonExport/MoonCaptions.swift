@@ -1,6 +1,7 @@
 import Foundation
 import AVFoundation
 import Speech
+import NaturalLanguage
 
 /// Subtítulos automáticos: pasa a texto lo que se dice en un tramo de un video o audio, con el momento de cada palabra.
 /// Usa el reconocimiento de voz de Apple; si el aparato puede hacerlo sin internet, se hace en el propio aparato.
@@ -19,10 +20,16 @@ enum MoonCaptions {
     static func candidates() -> [String] {
         let supported = Set(SFSpeechRecognizer.supportedLocales().map { $0.identifier.replacingOccurrences(of: "_", with: "-") })
         var out: [String] = []
+        // Variante habitual de cada idioma cuando el aparato no dice el país (si no, «en» acababa en en-AE).
+        let habitual = ["en": "en-US", "es": "es-ES", "pt": "pt-BR", "fr": "fr-FR", "de": "de-DE", "it": "it-IT", "zh": "zh-CN", "ar": "ar-SA", "nl": "nl-NL"]
+        let region = (Locale.current as NSLocale).countryCode ?? ""   // vale también en iOS 15
         for pref in Locale.preferredLanguages.prefix(2) {
             let id = pref.replacingOccurrences(of: "_", with: "-")
+            guard let lang = id.split(separator: "-").first.map(String.init) else { continue }
             if supported.contains(id) { out.append(id) }
-            else if let lang = id.split(separator: "-").first, let alt = supported.sorted().first(where: { $0.hasPrefix(lang + "-") }) { out.append(alt) }
+            else if supported.contains("\(lang)-\(region)") { out.append("\(lang)-\(region)") }
+            else if let h = habitual[lang], supported.contains(h) { out.append(h) }
+            else if let alt = supported.sorted().first(where: { $0.hasPrefix(lang + "-") }) { out.append(alt) }
         }
         for d in ["es-ES", "en-US"] where !out.contains(where: { $0.hasPrefix(String(d.prefix(2))) }) && supported.contains(d) { out.append(d) }
         var seen = Set<String>()
@@ -40,8 +47,15 @@ enum MoonCaptions {
             guard let rec = SFSpeechRecognizer(locale: Locale(identifier: c)), rec.isAvailable else { continue }
             let ws = (try? await recognize(audio, rec)) ?? []
             let conf = ws.compactMap { $0["c"] as? Double }
-            let score = ws.count < 2 ? 0 : conf.reduce(0, +) / Double(max(1, conf.count)) + min(0.05, Double(ws.count) * 0.002)
-            print("MOONSUBS idioma \(c): \(ws.count) palabras, seguridad \(String(format: "%.2f", score))")
+            let seguridad = conf.reduce(0, +) / Double(max(1, conf.count))
+            // La «seguridad» del reconocedor sola engaña (en español, una voz inglesa también sale con 0,95). Se mira
+            // además si el texto que sacó parece de verdad de ese idioma: con el idioma equivocado sale una mezcla.
+            let texto = ws.compactMap { $0["w"] as? String }.joined(separator: " ")
+            let nl = NLLanguageRecognizer(); nl.processString(texto)
+            let lang = String(c.prefix(2))
+            let parece = nl.languageHypotheses(withMaximum: 6).first(where: { $0.key.rawValue.hasPrefix(lang) })?.value ?? 0
+            let score = ws.count < 2 ? 0 : seguridad * (0.35 + 0.65 * parece) + min(0.05, Double(ws.count) * 0.002)
+            print("MOONSUBS idioma \(c): \(ws.count) palabras, seguridad \(String(format: "%.2f", seguridad)), parece \(lang) \(String(format: "%.2f", parece)) → \(String(format: "%.2f", score)) «\(texto.prefix(60))»")
             if score > best.1 + 0.02 || (best.1 < 0 && score >= 0) { best = (c, score) }   // a igualdad gana el del aparato (va primero)
         }
         return best.0

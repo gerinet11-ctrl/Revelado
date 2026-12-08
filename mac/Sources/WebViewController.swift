@@ -131,7 +131,20 @@ final class WebViewController: UIViewController, WKUIDelegate {
         }
         // 2) Fotos o videos copiados desde otra app (Fotos, Vista Previa, un navegador…).
         let tipos = p.registeredTypeIdentifiers.compactMap { UTType($0) }
-        guard let tipo = tipos.first(where: { $0.conforms(to: .movie) }) ?? tipos.first(where: { $0.conforms(to: .image) && $0 != .icns }) else { hecho(nil); return }
+        // Se prefieren formatos que la página abre directo (PNG, JPEG, HEIC); un TIFF (Vista Previa) se pasa a PNG.
+        let preferidas: [UTType] = [.png, .jpeg, .heic, .webP, .gif]
+        guard let tipo = tipos.first(where: { $0.conforms(to: .movie) }) ?? preferidas.first(where: { tipos.contains($0) })
+                ?? tipos.first(where: { $0.conforms(to: .image) && $0 != .icns }) else { hecho(nil); return }
+        if tipo.conforms(to: .image) && !preferidas.contains(tipo) {
+            p.loadDataRepresentation(forTypeIdentifier: tipo.identifier) { data, error in
+                guard let data, let png = UIImage(data: data)?.pngData() else { print("MOONPEGAR imagen no válida: \(String(describing: error))"); hecho(nil); return }
+                let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".png")
+                do { try png.write(to: tmp) } catch { hecho(nil); return }
+                hecho(guardar(tmp, nombre: p.suggestedName ?? "pegado"))
+                try? FileManager.default.removeItem(at: tmp)
+            }
+            return
+        }
         p.loadFileRepresentation(forTypeIdentifier: tipo.identifier) { url, error in
             guard let url else { print("MOONPEGAR sin datos: \(String(describing: error))"); hecho(nil); return }
             var origen = url

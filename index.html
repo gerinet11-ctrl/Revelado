@@ -4324,9 +4324,10 @@ window.__errs = []; addEventListener("error", e => { window.__errs.push(String(e
     const isVid = f => /^video\//.test(f.type) || /\.(mp4|mov|m4v|webm)$/i.test(f.name || "");
     const isImg = f => /^image\//.test(f.type) || /\.(jpe?g|png|heic|heif|webp|gif|avif)$/i.test(f.name || "");
     if (!list.length) return;
-    if (!$("vapp").hidden) { const ok = list.filter(f => isVid(f) || isImg(f)); if (ok.length) vAddClips(ok); return; }   // en el editor de video: se añaden como clips
+    // El editor de video sigue debajo del inicio al volver con «‹»: solo cuenta si el inicio no está a la vista.
+    if (!$("vapp").hidden && $("home").hidden) { const ok = list.filter(f => isVid(f) || isImg(f)); if (ok.length) vAddClips(ok); return; }   // en el editor de video: se añaden como clips
     if (list.some(isVid)) { vNewProject(list.filter(f => isVid(f) || isImg(f))); return; }                           // hay videos: proyecto de video nuevo
-    loadFiles(list);
+    closeVideoEditor(); loadFiles(list);
   });
   window.addEventListener("paste", e => {
     const t = e.target;
@@ -4347,9 +4348,11 @@ window.__errs = []; addEventListener("error", e => { window.__errs.push(String(e
   function pegarArchivos(files) {
     if (!files.length) return;
     const vids = files.filter(f => /^video\//.test(f.type));
-    if (!$("vapp").hidden) { vAddClips(files); toast(files.length === 1 ? "Añadido al video." : `Añadidos ${files.length} archivos al video.`); return; }
+    if (!$("vapp").hidden && $("home").hidden) { vAddClips(files); toast(files.length === 1 ? "Añadido al video." : `Añadidos ${files.length} archivos al video.`); return; }
     if (vids.length && !$("home").hidden) { vNewProject(files); return; }
-    loadFiles(files.filter(f => /^image\//.test(f.type)));
+    const fotos = files.filter(f => /^image\//.test(f.type));
+    if (!fotos.length) { toast("Para añadir un video, ábrelo desde el editor de video.", true); return; }
+    closeVideoEditor(); loadFiles(fotos);
   }
 
   /* ================= Atajos ================= */
@@ -6532,7 +6535,7 @@ void main(){
           throw e;
         }
       }
-      if (result === "ok") toast(`Video guardado en Fotos · ${run.dims.w}×${run.dims.h} (${Math.round((performance.now() - t0) / 1000)} s${run.secs ? ", montaje " + Math.round(run.secs) + " s" : ""})`);
+      if (result === "ok") { console.log(`MOONGUARDADO ${run.dims.w}x${run.dims.h} en ${Math.round((performance.now() - t0) / 1000)} s${run.secs ? ", montaje " + Math.round(run.secs) + " s" : ""}`); toast(`Video guardado en Fotos · ${run.dims.w} × ${run.dims.h}`); }
     } catch (e) {
       const code = e && e.code;
       if (run.cancelled) { result = "cancel"; }
