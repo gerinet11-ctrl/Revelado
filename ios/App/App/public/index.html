@@ -4334,11 +4334,23 @@ window.__errs = []; addEventListener("error", e => { window.__errs.push(String(e
     const files = [...(e.clipboardData?.items || [])].filter(i => i.kind === "file" && /^(image|video)\//.test(i.type)).map(i => i.getAsFile()).filter(Boolean);
     if (!files.length) return;
     e.preventDefault();
+    pegarArchivos(files);
+  });
+  // App de Mac: ⌘V sin un campo de texto activo lo atiende la app, que copia los archivos y los pasa aquí (/medio/…).
+  window.__moonPegar = async list => {
+    try {
+      const files = await Promise.all(list.map(async x => new File([await (await fetch(x.u)).blob()], x.n, { type: x.t })));
+      console.log("MOONPEGAR página: " + files.map(f => f.name + " " + f.type + " " + f.size).join(", "));
+      pegarArchivos(files.filter(f => /^(image|video)\//.test(f.type)));
+    } catch (err) { console.log("MOONPEGAR error " + (err && err.message)); toast("No se pudo pegar ese archivo.", true); }
+  };
+  function pegarArchivos(files) {
+    if (!files.length) return;
     const vids = files.filter(f => /^video\//.test(f.type));
     if (!$("vapp").hidden) { vAddClips(files); toast(files.length === 1 ? "Añadido al video." : `Añadidos ${files.length} archivos al video.`); return; }
     if (vids.length && !$("home").hidden) { vNewProject(files); return; }
     loadFiles(files.filter(f => /^image\//.test(f.type)));
-  });
+  }
 
   /* ================= Atajos ================= */
   window.addEventListener("keydown", e => {

@@ -72,6 +72,77 @@ final class WebViewController: UIViewController, WKUIDelegate {
         }
     }
 
+    // ⌘V con fotos o videos copiados (en el Finder o en otra app). La página solo recibe «pegar» cuando hay un campo
+    // de texto activo; si no, la orden sube hasta aquí: se copian los archivos a la app y se le pasan a la página.
+    private static let tiposPegables = [UTType.fileURL, .image, .movie].map(\.identifier)
+
+    override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+        if action == #selector(paste(_:)) {
+            let pb = UIPasteboard.general   // solo se mira qué tipos hay (no se lee el contenido)
+            return pb.hasImages || pb.contains(pasteboardTypes: Self.tiposPegables, inItemSet: nil)
+        }
+        return super.canPerformAction(action, withSender: sender)
+    }
+
+    override func paste(_ sender: Any?) {
+        let providers = UIPasteboard.general.itemProviders
+        print("MOONPEGAR \(providers.count) elementos: \(providers.map { $0.registeredTypeIdentifiers })")
+        let group = DispatchGroup(), lock = NSLock()
+        var listos: [[String: String]] = []
+        for p in providers {
+            group.enter()
+            Self.copiar(p) { url in
+                if let url {
+                    let item = ["u": "/medio/" + url.lastPathComponent, "n": url.lastPathComponent.split(separator: "-", maxSplits: 5).last.map(String.init) ?? url.lastPathComponent, "t": AppFiles.mime(for: url)]
+                    lock.lock(); listos.append(item); lock.unlock()
+                }
+                group.leave()
+            }
+        }
+        group.notify(queue: .main) { [weak self] in
+            print("MOONPEGAR listos: \(listos.count)")
+            guard !listos.isEmpty, let data = try? JSONSerialization.data(withJSONObject: listos), let json = String(data: data, encoding: .utf8) else { return }
+            self?.webView.evaluateJavaScript("window.__moonPegar && window.__moonPegar(\(json)); 0") { _, e in if let e { print("MOONPEGAR error JS: \(e)") } }
+        }
+    }
+
+    /// Copia un elemento del portapapeles a la carpeta de la app (la que se sirve en /medio/). nil si no es foto ni video.
+    private static func copiar(_ p: NSItemProvider, _ hecho: @escaping (URL?) -> Void) {
+        func guardar(_ origen: URL, nombre: String) -> URL? {
+            let ext = origen.pathExtension.lowercased()
+            guard let tipo = UTType(filenameExtension: ext), tipo.conforms(to: .image) || tipo.conforms(to: .movie) || tipo.conforms(to: .audiovisualContent) else { return nil }
+            let acceso = origen.startAccessingSecurityScopedResource()
+            defer { if acceso { origen.stopAccessingSecurityScopedResource() } }
+            let base = nombre.hasSuffix("." + ext) ? nombre : nombre + "." + ext
+            guard let destino = MoonFileStore.shared.create(name: base.replacingOccurrences(of: " ", with: "_"))?.url else { return nil }
+            do { try? FileManager.default.removeItem(at: destino); try FileManager.default.copyItem(at: origen, to: destino); return destino }
+            catch { print("MOONPEGAR no se pudo copiar \(origen.lastPathComponent): \(error.localizedDescription)"); return nil }
+        }
+        // 1) Archivos copiados en el Finder: llegan como dirección del archivo (su «imagen» es solo el ícono).
+        if p.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
+            p.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { item, error in
+                var url = item as? URL
+                if url == nil, let d = item as? Data { url = URL(dataRepresentation: d, relativeTo: nil) }
+                if url == nil, let s = item as? String { url = URL(string: s) }
+                guard let url, url.isFileURL else { print("MOONPEGAR sin archivo: \(String(describing: error))"); hecho(nil); return }
+                hecho(guardar(url, nombre: url.deletingPathExtension().lastPathComponent))
+            }
+            return
+        }
+        // 2) Fotos o videos copiados desde otra app (Fotos, Vista Previa, un navegador…).
+        let tipos = p.registeredTypeIdentifiers.compactMap { UTType($0) }
+        guard let tipo = tipos.first(where: { $0.conforms(to: .movie) }) ?? tipos.first(where: { $0.conforms(to: .image) && $0 != .icns }) else { hecho(nil); return }
+        p.loadFileRepresentation(forTypeIdentifier: tipo.identifier) { url, error in
+            guard let url else { print("MOONPEGAR sin datos: \(String(describing: error))"); hecho(nil); return }
+            var origen = url
+            if origen.pathExtension.isEmpty, let ext = tipo.preferredFilenameExtension {   // a veces llega sin extensión
+                let conExt = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + "." + ext)
+                try? FileManager.default.copyItem(at: url, to: conExt); origen = conExt
+            }
+            hecho(guardar(origen, nombre: p.suggestedName ?? "pegado"))
+        }
+    }
+
     // Diálogos de la página (avisos y confirmaciones) como ventanas del Mac.
     func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo,
                  completionHandler: @escaping () -> Void) {
