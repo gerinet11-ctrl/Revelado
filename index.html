@@ -1631,7 +1631,7 @@ window.__errs = []; addEventListener("error", e => { window.__errs.push(String(e
         <button class="chip text" type="button" data-k="Me gusta" aria-pressed="false">Me gusta</button>
       </div>
       <textarea id="fb-text" maxlength="1500" placeholder="¿Qué te gustaría que Moon hiciera mejor o que le faltara?" aria-label="Tu mensaje"></textarea>
-      <label class="fb-check"><input type="checkbox" id="fb-tech" checked><span>Añadir datos del teléfono (modelo de iOS e idioma) para entender mejor el problema. Nunca se envían tus fotos ni videos.</span></label>
+      <label class="fb-check"><input type="checkbox" id="fb-tech" checked><span>Añadir datos del aparato (sistema y su versión, e idioma) para entender mejor el problema. Nunca se envían tus fotos ni videos.</span></label>
       <div class="fb-actions">
         <button class="btn primary" id="fb-send" type="button">Enviar por correo</button>
         <button class="btn" id="fb-copy" type="button">Copiar mensaje</button>
@@ -4318,8 +4318,11 @@ window.__errs = []; addEventListener("error", e => { window.__errs.push(String(e
     if (![...(e.dataTransfer?.types || [])].includes("Files")) return;
     e.preventDefault(); dragDepth++; overlay.hidden = false;
   });
-  window.addEventListener("dragover", e => e.preventDefault());
+  let dragWatch = 0;
+  const dragOff = () => { dragDepth = 0; overlay.hidden = true; };
+  window.addEventListener("dragover", e => { e.preventDefault(); clearTimeout(dragWatch); dragWatch = setTimeout(dragOff, 400); });   // sin «dragover» = el arrastre ya no está aquí
   window.addEventListener("dragleave", () => { dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) overlay.hidden = true; });
+  ["dragend", "blur"].forEach(ev => window.addEventListener(ev, dragOff));
   window.addEventListener("drop", e => {
     e.preventDefault(); dragDepth = 0; overlay.hidden = true;
     const list = [...(e.dataTransfer?.files || [])];
@@ -4361,6 +4364,7 @@ window.__errs = []; addEventListener("error", e => { window.__errs.push(String(e
   window.addEventListener("keydown", e => {
     const mod = e.ctrlKey || e.metaKey;
     const typing = e.target && (e.target.tagName === "TEXTAREA" || (e.target.tagName === "INPUT" && !/^(range|checkbox|button)$/.test(e.target.type)) || e.target.isContentEditable);
+    if (!$("home").hidden) return;                    // en el inicio no hay atajos (nada de lo que hay debajo debe cambiar)
     if (!$("vapp").hidden && !typing) {             // editor de video
       const k = e.key.toLowerCase();
       if (mod && k === "z") { e.preventDefault(); e.stopImmediatePropagation(); (e.shiftKey ? vRedo : vUndo)(); return; }
@@ -6322,7 +6326,9 @@ void main(){
     hideHome();
   }
   function closeVideoEditor() { if (!vapp.hidden) { vPause(); vapp.hidden = true; } }
-  $("v-back").addEventListener("click", () => { vPause(); vSaveNow(); showHome("video"); });
+  // Al volver a los proyectos el editor de video se cierra (antes quedaba abierto debajo del inicio: los atajos de
+  // teclado y lo que se pegaba o soltaba iban a parar a él sin verse).
+  $("v-back").addEventListener("click", () => { vPause(); vSaveNow(); closeVideoEditor(); showHome("video"); });
   $("v-name").addEventListener("change", () => { if (!vproj) return; const v = $("v-name").value.trim(); if (v) { vproj.name = v.slice(0, 60); vSaveNow(); } $("v-name").value = vproj.name; });
   $("v-name").addEventListener("keydown", e => { if (e.key === "Enter") $("v-name").blur(); });
   $("video-input").addEventListener("change", e => { const f = [...e.target.files]; e.target.value = ""; vNewProject(f); });
@@ -6731,6 +6737,37 @@ void main(){
       c.getContext("2d").drawImage(d.thumb, 0, 0); box.appendChild(c);
     });
   }
+  // Una sola pantalla a la vez: el editor de fotos queda siempre debajo del editor de video y del inicio, y el de video
+  // debajo del inicio. Lo que está tapado se oculta y no responde (ni al ratón, ni al teclado, ni al lector de pantalla),
+  // así nunca asoma ni se toca una pantalla que no se ve, en ningún tamaño de ventana o de pantalla.
+  const fotoApp = document.querySelector(".app");
+  function syncScreens() {
+    const homeOn = !home.hidden, videoOn = !vapp.hidden;
+    const fotoTapada = homeOn || videoOn, videoTapado = homeOn && videoOn;
+    fotoApp.inert = fotoTapada; fotoApp.style.visibility = fotoTapada ? "hidden" : "";
+    vapp.inert = videoTapado; vapp.style.visibility = videoTapado ? "hidden" : "";
+  }
+  // Botón «atrás» de Android: cierra lo que esté más arriba (una ventana, un editor). Devuelve false si ya está en el
+  // menú principal; entonces la app pasa a segundo plano, como cualquier app de Android.
+  window.__moonAtras = () => {
+    const abiertas = [...document.querySelectorAll(".modal:not([hidden])")];
+    if (abiertas.length) {
+      const m = abiertas[abiertas.length - 1];   // la última del documento es la que se ve encima
+      const cerrar = m.querySelector("#fb-close, #v-result-close, #export-close, #wl-go, [data-close], .modal-close");
+      if (cerrar) cerrar.click(); else m.hidden = true;
+      return true;
+    }
+    if (!$("vbusy").hidden) { if (!$("vbusy-cancel").hidden) $("vbusy-cancel").click(); return true; }
+    if (!home.hidden) {
+      if (!$("home-main").hidden) return false;
+      showHome("main"); return true;
+    }
+    if (!vapp.hidden) { $("v-back").click(); return true; }
+    $("p-back").click(); return true;   // editor de fotos → lista de fotos
+  };
+  const screenObs = new MutationObserver(syncScreens);
+  [home, vapp].forEach(el => screenObs.observe(el, { attributes: true, attributeFilter: ["hidden"] }));
+  syncScreens();
   function showHome(step = "main") {
     $("home-main").hidden = step !== "main";
     $("home-step").hidden = step !== "foto";
@@ -6783,16 +6820,22 @@ void main(){
   function fbMessage() {
     let body = $("fb-text").value.trim();
     if ($("fb-tech").checked) {
-      const m = /OS (\d+(?:_\d+)*)/.exec(navigator.userAgent || "");
-      body += "\n\n— — —\nMoon " + FB_VER + " · iOS " + (m ? m[1].replace(/_/g, ".") : "?") + " · " + (navigator.language || "?") + " · desde: " + fbFrom;
+      const ua = navigator.userAgent || "", m = /OS (\d+(?:_\d+)*)/.exec(ua), a = /Android (\d+(?:\.\d+)*)/.exec(ua);
+      const equipo = window.__moonMac ? "Mac" : a ? "Android " + a[1] : m ? "iOS " + m[1].replace(/_/g, ".") : "web";
+      body += "\n\n— — —\nMoon " + FB_VER + " · " + equipo + " · " + (navigator.language || "?") + " · desde: " + fbFrom;
     }
     return { subject: "Moon: " + fbKind, body };
   }
+  // Nunca una ventana encima de otra: si se abre desde «Guardar» u otra ventana, esa se aparta mientras tanto
+  // y vuelve tal cual al cerrar esta.
+  let fbApartadas = [];
   function openFeedback(from) {
     fbFrom = from || "inicio";
+    fbApartadas = [...document.querySelectorAll(".modal:not([hidden])")].filter(m => m !== fbModal);
+    fbApartadas.forEach(m => { m.hidden = true; m.querySelectorAll("video").forEach(v => v.pause()); });
     fbModal.hidden = false;
   }
-  function closeFeedback() { fbModal.hidden = true; }
+  function closeFeedback() { fbModal.hidden = true; fbApartadas.forEach(m => { m.hidden = false; }); fbApartadas = []; }
   $("home-feedback").addEventListener("click", () => openFeedback("inicio"));
   // Aviso de bienvenida: una sola vez por instalación (o con ?bienvenida=1 para verlo).
   const wlModal = $("wl-modal");
@@ -6801,8 +6844,12 @@ void main(){
     try { seen = !!localStorage.getItem("moon-bienvenida-1"); } catch (e) {}
     const force = /[?&]bienvenida=1/.test(location.search);
     if ((seen || navigator.webdriver || /moonSelfTest/.test(location.search)) && !force) return;
-    try { localStorage.setItem("moon-bienvenida-1", "1"); } catch (e) {}
-    setTimeout(() => { wlModal.hidden = false; }, 500);
+    setTimeout(() => {
+      // Si en ese medio segundo ya se abrió una foto, un video o otra ventana, no se pone encima: se verá la próxima vez.
+      if (home.hidden || document.querySelector(".modal:not([hidden])")) return;
+      try { localStorage.setItem("moon-bienvenida-1", "1"); } catch (e) {}
+      wlModal.hidden = false;
+    }, 500);
   }
   window.maybeWelcome = maybeWelcome;
   $("wl-go").addEventListener("click", () => { wlModal.hidden = true; });
