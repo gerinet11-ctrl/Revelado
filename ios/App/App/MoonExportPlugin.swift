@@ -118,11 +118,11 @@ public class MoonExportPlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func transcribe(_ call: CAPPluginCall) {
         guard let path = call.getString("path") else { call.reject("Falta el archivo", "failed"); return }
         let start = call.getDouble("start") ?? 0, end = call.getDouble("end") ?? 1e9
-        let locale = call.getString("locale") ?? "es-ES"
+        let locale = call.getString("locale") ?? "auto"
         Task {
             do {
                 let r = try await MoonCaptions.transcribe(path: path, start: start, end: end, locale: locale)
-                call.resolve(["words": r.words, "onDevice": r.onDevice])
+                call.resolve(["words": r.words, "onDevice": r.onDevice, "locale": r.locale])
             } catch {
                 let (m, c) = MoonCaptions.describe(error)
                 call.reject(m, c)

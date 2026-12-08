@@ -15,18 +15,54 @@ enum MoonCaptions {
         }
     }
 
+    /// Idiomas que se prueban con «auto»: el del aparato (si Apple lo reconoce) y, si no es el mismo idioma, español e inglés.
+    static func candidates() -> [String] {
+        let supported = Set(SFSpeechRecognizer.supportedLocales().map { $0.identifier.replacingOccurrences(of: "_", with: "-") })
+        var out: [String] = []
+        for pref in Locale.preferredLanguages.prefix(2) {
+            let id = pref.replacingOccurrences(of: "_", with: "-")
+            if supported.contains(id) { out.append(id) }
+            else if let lang = id.split(separator: "-").first, let alt = supported.sorted().first(where: { $0.hasPrefix(lang + "-") }) { out.append(alt) }
+        }
+        for d in ["es-ES", "en-US"] where !out.contains(where: { $0.hasPrefix(String(d.prefix(2))) }) && supported.contains(d) { out.append(d) }
+        var seen = Set<String>()
+        return out.filter { seen.insert($0).inserted }
+    }
+
+    /// Elige el idioma escuchando los primeros segundos con cada candidato: gana el que reconoce con más seguridad.
+    static func detect(_ asset: AVURLAsset, start: Double, end: Double) async throws -> String {
+        let cands = candidates()
+        guard cands.count > 1, end - start > 1 else { return cands.first ?? "es-ES" }
+        let audio = try await extractAudio(asset, from: start, length: min(15, end - start))
+        defer { try? FileManager.default.removeItem(at: audio) }
+        var best = (cands[0], -1.0)
+        for c in cands {
+            guard let rec = SFSpeechRecognizer(locale: Locale(identifier: c)), rec.isAvailable else { continue }
+            let ws = (try? await recognize(audio, rec)) ?? []
+            let conf = ws.compactMap { $0["c"] as? Double }
+            let score = ws.count < 2 ? 0 : conf.reduce(0, +) / Double(max(1, conf.count)) + min(0.05, Double(ws.count) * 0.002)
+            print("MOONSUBS idioma \(c): \(ws.count) palabras, seguridad \(String(format: "%.2f", score))")
+            if score > best.1 + 0.02 || (best.1 < 0 && score >= 0) { best = (c, score) }   // a igualdad gana el del aparato (va primero)
+        }
+        return best.0
+    }
+
     /// Palabras de [start, end] segundos del archivo. Tiempos relativos a `start`.
-    /// Devuelve [["t": inicio, "d": duración, "w": palabra]].
-    static func transcribe(path: String, start: Double, end: Double, locale: String) async throws -> (words: [[String: Any]], onDevice: Bool) {
+    /// `locale` puede ser «auto»: entonces se elige solo. Devuelve [["t": inicio, "d": duración, "w": palabra]] y el idioma usado.
+    static func transcribe(path: String, start: Double, end: Double, locale requested: String) async throws -> (words: [[String: Any]], onDevice: Bool, locale: String) {
         guard await authorize() else { throw Failure.denied }
+        let asset0 = AVURLAsset(url: URL(fileURLWithPath: path))
+        if try await asset0.loadTracks(withMediaType: .audio).isEmpty { return ([], true, requested == "auto" ? (candidates().first ?? "es-ES") : requested) }
+        let dur0 = try await asset0.load(.duration).seconds
+        var locale = requested
+        if requested == "auto" { locale = try await detect(asset0, start: max(0, start), end: min(end, dur0)) }
         guard let rec = SFSpeechRecognizer(locale: Locale(identifier: locale)) else { throw Failure.unavailable("No hay reconocimiento de voz para «\(locale)»") }
         guard rec.isAvailable else { throw Failure.unavailable("El reconocimiento de voz no está disponible ahora mismo") }
         let onDevice = rec.supportsOnDeviceRecognition
         let asset = AVURLAsset(url: URL(fileURLWithPath: path))
-        if try await asset.loadTracks(withMediaType: .audio).isEmpty { return ([], onDevice) }   // el clip no tiene sonido
         let dur = try await asset.load(.duration).seconds
         let a = max(0, start), b = min(end, dur)
-        guard b - a > 0.2 else { return ([], onDevice) }
+        guard b - a > 0.2 else { return ([], onDevice, locale) }
         var words: [[String: Any]] = []
         // Por tramos de 50 s: sin internet no hay límite, pero por internet Apple acepta como mucho un minuto.
         var t = a
@@ -39,7 +75,7 @@ enum MoonCaptions {
             }
             t += piece
         }
-        return (words, onDevice)
+        return (words, onDevice, locale)
     }
 
     private static func extractAudio(_ asset: AVURLAsset, from: Double, length: Double) async throws -> URL {
@@ -65,7 +101,7 @@ enum MoonCaptions {
                 if once.done { return }
                 if let res, res.isFinal {
                     once.done = true
-                    c.resume(returning: res.bestTranscription.segments.map { ["t": $0.timestamp, "d": $0.duration, "w": $0.substring] })
+                    c.resume(returning: res.bestTranscription.segments.map { ["t": $0.timestamp, "d": $0.duration, "w": $0.substring, "c": Double($0.confidence)] })
                 } else if let err {
                     once.done = true
                     let ns = err as NSError

@@ -5667,9 +5667,8 @@ void main(){
 
   /* ---- Textos: añadir, elegir y mover con el dedo ---- */
   /* ---- Subtítulos automáticos: lo que se dice en los clips, como textos en el momento justo ---- */
-  let vSubLang = (() => { try { const v = localStorage.getItem("moon-subs-lang"); if (v) return v; } catch (e) {} return /^en/i.test(navigator.language || "") ? "en-US" : "es-ES"; })();
   let vsubs = null;
-  async function vAutoSubs() {
+  async function vAutoSubs(lang = "auto") {         // «auto»: Moon reconoce solo el idioma en el primer clip con voz
     if (!vs.clips.length || vrun || vsubs) return;
     vPause();
     const run = vsubs = { cancelled: false, note: "" };
@@ -5686,8 +5685,9 @@ void main(){
         if (!S || S.still) continue;
         if (!S.natPath) S.natPath = await natUpload(S.blob, natName(S.name || S.id, S.blob && S.blob.type), () => {}, run);
         if (run.cancelled) return;
-        const r = await nat("transcribe", { path: S.natPath, start: c.s, end: c.e, locale: vSubLang });
+        const r = await nat("transcribe", { path: S.natPath, start: c.s, end: c.e, locale: lang });
         if (r.onDevice === false) onDevice = false;
+        if ((r.words || []).length && r.locale) lang = r.locale;    // el idioma reconocido se usa para el resto de clips
         const ws = r.words || [];
         if (!ws.length) sinAudio++;
         const base = vlay.starts[i] || 0, len = clipLen(c);
@@ -5715,6 +5715,7 @@ void main(){
     out.forEach((p, i) => { const nx = out[i + 1]; p.t1 = Math.max(p.t1 + 0.25, p.t0 + 0.8); if (nx) p.t1 = Math.min(p.t1, nx.t0); p.t1 = Math.min(p.t1, vlay.total); });
     if (!out.length) { toast(sinAudio ? "No se oyó a nadie hablando en los clips." : "No se encontraron palabras.", true); return; }
     vs.texts = vs.texts.filter(t => !t.auto);         // se cambian los subtítulos automáticos anteriores
+    vs.subLang = lang;
     out.forEach(p => vs.texts.push({ id: vuid(), text: p.text, x: 0.5, y: 0.84, size: 0.055, color: "#ffffff", style: "outline", font: "display", anim: "none", t0: p.t0, t1: p.t1, auto: true }));
     vtsel = null; vdirty = true; renderVPanel(); vSyncTrim(); vCommit();
     toast(`Listo: ${out.length} subtítulo${out.length === 1 ? "" : "s"}. Toca uno en el video para corregirlo o moverlo.` + (onDevice ? "" : " (Se usó el reconocimiento de voz de Apple por internet.)"));
@@ -5843,13 +5844,13 @@ void main(){
         const subsOk = isNative && !vnatOff;
         body.innerHTML = `<div class="vrow"><button class="btn primary" id="v-text-add">${VI(IC_PLUS)}Añadir texto</button>
             <button class="btn" id="v-subs" ${subsOk && vs.clips.length ? "" : "disabled"}>${VI('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 11h3M12 11h5M7 15h6M15 15h2"/>')}Subtítulos automáticos</button>
-            <span class="vsep"></span><button class="chip text" data-lang="es-ES" aria-pressed="${vSubLang === "es-ES"}">Español</button><button class="chip text" data-lang="en-US" aria-pressed="${vSubLang === "en-US"}">English</button></div>
+            ${vs.texts.some(t => t.auto) && subsOk ? `<span class="vsep"></span><span class="vinfo" style="margin:0">En ${/^en/.test(vs.subLang || "") ? "inglés" : "español"}.</span><button class="chip text" data-lang="${/^en/.test(vs.subLang || "") ? "es-ES" : "en-US"}">Rehacer en ${/^en/.test(vs.subLang || "") ? "español" : "inglés"}</button>` : ""}</div>
           ${subsOk ? "" : `<div class="vinfo">Los subtítulos automáticos funcionan en la app de iPhone y de Mac.</div>`}${list}
           <div class="vrow" id="v-stickers">${VSTICKERS.map(e => `<button class="vstk" data-stk="${e}">${e}</button>`).join("")}</div>
           <div class="vinfo">Toca «Añadir texto» o un sticker. Aparece donde está la línea blanca y lo mueves con el dedo.</div>`;
         body.querySelectorAll("[data-stk]").forEach(b => b.addEventListener("click", () => vAddText(b.dataset.stk)));
-        body.querySelectorAll("[data-lang]").forEach(b => b.addEventListener("click", () => { vSubLang = b.dataset.lang; try { localStorage.setItem("moon-subs-lang", vSubLang); } catch (e) {} renderVPanel(); }));
-        const sb = $("v-subs"); if (sb) sb.addEventListener("click", vAutoSubs);
+        body.querySelectorAll("[data-lang]").forEach(b => b.addEventListener("click", () => vAutoSubs(b.dataset.lang)));
+        const sb = $("v-subs"); if (sb) sb.addEventListener("click", () => vAutoSubs("auto"));
       } else {
         body.innerHTML = `<div class="vrow"><input class="vinput" id="v-text-in" type="text" maxlength="140" placeholder="Escribe aquí" autocomplete="off" enterkeyhint="done">
             <button class="btn" id="v-text-del">Borrar</button>
