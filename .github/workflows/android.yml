@@ -1,0 +1,82 @@
+name: App de Android
+
+# Compila la app de Android de Moon (carpeta android/, hecha con Capacitor), la firma, la abre en un
+# Android de prueba (con una captura en el registro) y publica el APK y el AAB en «Releases».
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Versión que se muestra (por ejemplo 1.0.2)"
+        default: "1.0.2"
+      probar:
+        description: "Abrirla en un Android de prueba"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Preparar la app web
+        run: |
+          npm ci
+          node scripts/copiar-web.js
+          npx cap sync android
+      - name: Crear la llave de firma
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          printf '%s' "$ASC_KEY_P8" > "$RUNNER_TEMP/k.p8"
+          PASS=$(ruby scripts/android-clave.rb "$RUNNER_TEMP/k.p8" "$RUNNER_TEMP/moon.p12")
+          rm "$RUNNER_TEMP/k.p8"
+          echo "::add-mask::$PASS"
+          echo "MOON_KEYSTORE=$RUNNER_TEMP/moon.p12" >> "$GITHUB_ENV"
+          echo "MOON_KEYSTORE_PASS=$PASS" >> "$GITHUB_ENV"
+      - name: Compilar
+        env:
+          VERSION_NAME: ${{ inputs.version }}
+          VERSION_CODE: ${{ github.run_number }}
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleRelease bundleRelease
+          mkdir -p "$RUNNER_TEMP/out"
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/out/Moon-${VERSION_NAME}.apk"
+          cp app/build/outputs/bundle/release/app-release.aab "$RUNNER_TEMP/out/Moon-${VERSION_NAME}.aab"
+          ls -la "$RUNNER_TEMP/out"
+          "$ANDROID_HOME"/build-tools/*/apksigner verify --print-certs "$RUNNER_TEMP/out/Moon-${VERSION_NAME}.apk" | head -5 || true
+      - name: Activar la aceleración para el Android de prueba
+        if: ${{ inputs.probar }}
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Abrir en un Android de prueba y sacar capturas
+        if: ${{ inputs.probar }}
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: bash scripts/android-probar.sh "${{ runner.temp }}/out/Moon-${{ inputs.version }}.apk"
+      - name: Publicar en Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="android-${{ inputs.version }}-${{ github.run_number }}"
+          gh release create "$TAG" "$RUNNER_TEMP"/out/* --prerelease \
+            --title "Moon para Android ${{ inputs.version }} (${{ github.run_number }})" \
+            --notes "APK para instalar directo en un teléfono Android y AAB para Google Play."

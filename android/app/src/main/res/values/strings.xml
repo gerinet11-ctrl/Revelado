@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Moon</string>
+    <string name="title_activity_main">Moon</string>
+    <string name="package_name">com.gerinet11.moon</string>
+    <string name="custom_url_scheme">com.gerinet11.moon</string>
+</resources>

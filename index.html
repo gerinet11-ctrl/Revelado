@@ -1897,8 +1897,15 @@ window.__errs = []; addEventListener("error", e => { window.__errs.push(String(e
   // fotos y videos directamente desde el cuadro de archivos), y los textos pensados para el iPhone se adaptan.
   const macMem = async f => (window.__moonMac && f instanceof File && f.size < 1.5e9)
     ? new File([await f.arrayBuffer()], f.name, { type: f.type, lastModified: f.lastModified }) : f;
-  if (window.__moonMac) {
-    const FR = [
+  const ANDROID = !!(window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform() === "android");
+  if (ANDROID) document.documentElement.classList.add("android");
+  const FR = ANDROID ? [
+      [/En el ordenador se descarga en tu carpeta de descargas\. En el iPhone se abre el menú de compartir: elige «Guardar imagen» y la foto va a Fotos\./g, "Se guarda en tu galería, en la carpeta Moon."],
+      [/En el iPhone se abre el menú de compartir: elige «Guardar video» y va a Fotos\./g, "Se guarda en tu galería, en la carpeta Moon."],
+      [/ \(en el iPhone, desde la app Archivos\)/g, ""],
+      [/Actívalo en Ajustes → Moon → Fotos/g, "Actívalo en Ajustes → Aplicaciones → Moon → Permisos"],
+      [/\ben Fotos\b/g, "en la galería"], [/\ba Fotos\b/g, "a la galería"]
+    ] : window.__moonMac ? [
       [/acerca la foto con dos dedos/g, "acerca la foto (pellizca en el trackpad o usa + y −)"],
       [/y lo mueves con el dedo/g, "y lo arrastras con el ratón o el trackpad"],
       [/Elige una canción guardada en tu teléfono \(en el iPhone, desde la app Archivos\)/g, "Elige una canción de tu Mac"],
@@ -1907,7 +1914,8 @@ window.__errs = []; addEventListener("error", e => { window.__errs.push(String(e
       [/En el iPhone se abre el menú de compartir: elige «Guardar video» y va a Fotos\./g, "Se guarda en tu app Fotos."],
       [/de tu galería/g, "de tu Mac"],
       [/\bToca /g, "Pulsa "], [/ toca /g, " pulsa "], [/\bToca «/g, "Pulsa «"]
-    ];
+    ] : null;
+  if (FR) {
     const fix = n => {
       if (n.nodeType === 3) { const t = n.nodeValue; let u = t; for (const [a, b] of FR) u = u.replace(a, b); if (u !== t) n.nodeValue = u; }
       else if (n.nodeType === 1) n.childNodes.forEach(fix);
@@ -6370,7 +6378,7 @@ void main(){
   const blobB64 = b => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1] || ""); r.onerror = rej; r.readAsDataURL(b); });
   const natErr = (code, msg) => Object.assign(new Error(msg || code), { code });
   let vnatInfo;            // undefined: aún no se sabe · null: no hay canal rápido · {port, token}
-  let vnatOff = false;     // si el guardado rápido falló una vez, no se vuelve a intentar en esta sesión
+  let vnatOff = ANDROID;   // si el guardado rápido falló una vez, no se vuelve a intentar en esta sesión (en Android aún no existe)
   let vnatNote = "";
   const withTimeout = (pr, ms, what) => Promise.race([pr, new Promise((_, rej) => setTimeout(() => rej(natErr("failed", what + " tardó demasiado")), ms))]);
   const natName = (name, type) => {       // el sistema de video de Apple necesita la extensión para reconocer el archivo
