@@ -6,5 +6,10 @@
   "ios": {
     "contentInset": "never",
     "backgroundColor": "#131211"
+  },
+  "plugins": {
+    "SystemBars": {
+      "style": "DARK"
+    }
   }
 }
