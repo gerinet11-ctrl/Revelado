@@ -12,6 +12,10 @@ on:
         description: "Abrirla en un Android de prueba"
         type: boolean
         default: true
+      publicar:
+        description: "Publicar el APK y el AAB en Releases"
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -70,9 +74,11 @@ jobs:
           api-level: 34
           target: google_apis
           arch: x86_64
+          profile: pixel_6
           disable-animations: true
           script: bash scripts/android-probar.sh "${{ runner.temp }}/out/Moon-${{ inputs.version }}.apk"
       - name: Publicar en Releases
+        if: ${{ inputs.publicar }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
