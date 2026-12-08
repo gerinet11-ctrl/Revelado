@@ -2500,9 +2500,11 @@ window.__errs = []; addEventListener("error", e => { window.__errs.push(String(e
     if (!workCanvas) return;
     const mode = viewMode();
     const useDraft = draft && draftCanvas && (mode === "normal" || mode === "crop");
+    // Suavizar piel es lo más pesado: mientras se arrastra con él activo, la copia empieza ya más pequeña.
+    const p = comparing ? null : effectiveParams(previewState || state);
+    if (useDraft && p && p.smooth > 0 && draftMax > 640) { draftMax = 640; rebuildDraft(); }
     const t0 = performance.now();
     const src = useDraft ? draftCanvas : workCanvas;
-    const p = comparing ? null : effectiveParams(previewState || state);
     if (mode === "normal" && state.format) {
       renderImage(src, p, procCanvas, state);
       const f = fmtById(state.format), k = Math.min(1, (useDraft ? DRAFT_MAX : WORK_MAX) / Math.max(f.w, f.h));
