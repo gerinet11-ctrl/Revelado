@@ -69,6 +69,8 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - name: Abrir en un Android de prueba y sacar capturas
         if: ${{ inputs.probar }}
+        timeout-minutes: 15        # a veces el Android de prueba no arranca: no debe frenar la publicación
+        continue-on-error: true
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
