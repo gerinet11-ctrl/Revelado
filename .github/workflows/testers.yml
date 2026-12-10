@@ -56,6 +56,7 @@ jobs:
             descargas) fastlane ios descargas ;;
             ingles) CANCELAR=1 ENVIAR=1 fastlane ios ingles ;;
             appstore-enviar) MODO=enviar BUILD=30 ENLACE="$DATO" fastlane ios appstore ;;
+            mac-actualizar) VERSION=$(grep -m1 -o 'MARKETING_VERSION: "[0-9.]*"' mac/project.yml | grep -o '[0-9][0-9.]*') BUILD="$DATO" PLATAFORMA=mac fastlane ios actualizar ;;
             actualizar) VERSION=$(grep -m1 -o 'MARKETING_VERSION = [0-9.]*' ios/App/App.xcodeproj/project.pbxproj | grep -o '[0-9.]*$') BUILD="$DATO" fastlane ios actualizar ;;
             *) fastlane ios invitar ;;
           esac

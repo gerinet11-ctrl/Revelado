@@ -1,0 +1,8 @@
+What's new:
+• Auto captions: Moon listens to what is said in your video and adds the text by itself, right on time. It detects the language for you.
+• Choose the video quality when saving: 720p, 1080p or 4K.
+• Paste photos and videos copied in Finder or other apps with ⌘V.
+• Smoother adjustment sliders, even with Smooth Skin on large photos.
+• A tidier screen: one window never stays on top of another.
+• If your Mac asks for Photos access while saving a video, Moon tells you and waits for your answer.
+• Stability improvements.

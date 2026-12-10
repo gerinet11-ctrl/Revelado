@@ -1,0 +1,8 @@
+Novedades:
+• Subtítulos automáticos: Moon escucha lo que se dice en tu video y pone el texto solo, en el momento justo. Reconoce el idioma sin que tengas que elegirlo.
+• Elige la calidad del video al guardar: 720p, 1080p o 4K.
+• Pega con ⌘V fotos y videos copiados en el Finder o en otras apps.
+• Las barras de ajuste van más fluidas, también con «Suavizar piel» en fotos grandes.
+• Más orden en pantalla: nunca queda una ventana encima de otra.
+• Si al guardar un video el Mac pide permiso para Fotos, Moon te lo indica y espera a que respondas.
+• Mejoras de estabilidad.

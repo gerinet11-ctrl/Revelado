@@ -347,11 +347,15 @@ platform :ios do
     )
     app = Spaceship::ConnectAPI::App.find(APP_ID)
     UI.user_error!("No se encontró la app") unless app
-    ios = Spaceship::ConnectAPI::Platform::IOS
+    # PLATAFORMA=mac: lo mismo para la app de Mac (novedades en novedades/mac-es.txt y mac-en.txt)
+    es_mac = ENV["PLATAFORMA"].to_s == "mac"
+    ios = es_mac ? Spaceship::ConnectAPI::Platform::MAC_OS : Spaceship::ConnectAPI::Platform::IOS
+    pre = es_mac ? "mac-" : ""
     nueva = ENV["VERSION"].to_s
     numero = ENV["BUILD"].to_s
+    UI.message("PLATAFORMA: #{ios} · versión #{nueva} · compilación #{numero}")
     # Novedades: fastlane/novedades/es.txt y en.txt (o NOVEDADES para todos los idiomas)
-    leer = ->(f) { x = File.expand_path("novedades/#{f}", __dir__); File.exist?(x) ? File.read(x).strip : "" }
+    leer = ->(f) { x = File.expand_path("novedades/#{pre}#{f}", __dir__); File.exist?(x) ? File.read(x).strip : "" }
     novedades = ENV["NOVEDADES"].to_s.empty? ? leer.call("es.txt") : ENV["NOVEDADES"].to_s
     novedades_en = ENV["NOVEDADES"].to_s.empty? ? leer.call("en.txt") : ENV["NOVEDADES"].to_s
     UI.user_error!("Faltan VERSION, BUILD o NOVEDADES") if nueva.empty? || numero.empty? || novedades.empty?
@@ -370,7 +374,7 @@ platform :ios do
     # 2. La compilación: esperar a que Apple termine de procesarla
     build = nil
     40.times do
-      build = Spaceship::ConnectAPI::Build.all(app_id: app.id, version: nueva, build_number: numero).first
+      build = Spaceship::ConnectAPI::Build.all(app_id: app.id, version: nueva, build_number: numero, platform: ios).first
       st = build && build.processing_state
       UI.message("Compilación #{numero}: #{st || "todavía no aparece"}")
       break if st == "VALID"
