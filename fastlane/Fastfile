@@ -540,8 +540,8 @@ platform :ios do
       key_id: ENV["ASC_KEY_ID"], issuer_id: ENV["ASC_ISSUER_ID"], filepath: ENV["ASC_KEY_PATH"]
     )
     app = Spaceship::ConnectAPI::App.find(APP_ID)
-    app.get_app_infos.each do |info|
-      UI.message("INFO #{info.id[0, 8]} estado=#{info.app_store_state} categoría=#{(info.primary_category&.id rescue "?")}")
+    [app.fetch_live_app_info, (app.fetch_edit_app_info rescue nil)].compact.uniq(&:id).each do |info|
+      UI.message("INFO #{info.id[0, 8]} estado=#{info.app_store_state}")
       info.get_app_info_localizations.each { |l| UI.message("  NOMBRE[#{l.locale}] «#{l.name}» · SUBTÍTULO «#{l.subtitle}»") }
     end
     [Spaceship::ConnectAPI::Platform::IOS, Spaceship::ConnectAPI::Platform::MAC_OS].each do |pl|
