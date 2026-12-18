@@ -564,10 +564,11 @@ platform :ios do
     peticiones = todos.call("v1/apps/#{app.id}/analyticsReportRequests")
     informes = peticiones.flat_map { |p| todos.call("v1/analyticsReportRequests/#{p["id"]}/reports") }
     UI.message("INFORMES DISPONIBLES: " + informes.map { |r| r.dig("attributes", "name") }.uniq.sort.join(" | "))
+    UI.message("INFORMES DE FALLOS/USO: " + informes.map { |r| r.dig("attributes", "name") }.uniq.grep(/crash|session|launch|hang|termination/i).join(" | "))
     filas_de = lambda do |patron|
       vistos = {}; cab = nil; filas = []
       informes.select { |r| r.dig("attributes", "name").to_s =~ patron }.each do |inf|
-        todos.call("v1/analyticsReports/#{inf["id"]}/instances").each do |ins|
+        todos.call("v1/analyticsReports/#{inf["id"]}/instances?filter[granularity]=DAILY").each do |ins|
           todos.call("v1/analyticsReportInstances/#{ins["id"]}/segments").each do |seg|
             url = seg.dig("attributes", "url"); next unless url
             code, body = http.call(url); next unless code == 200
@@ -654,7 +655,7 @@ platform :ios do
         UI.message("  todavía sin informe de descargas (Apple tarda 1 o 2 días en prepararlo)")
         next
       end
-      instancias = todos.call("v1/analyticsReports/#{inf["id"]}/instances")
+      instancias = todos.call("v1/analyticsReports/#{inf["id"]}/instances?filter[granularity]=DAILY")
       UI.message("  informes listos: #{instancias.length}")
       instancias.each do |ins|
         todos.call("v1/analyticsReportInstances/#{ins["id"]}/segments").each do |seg|
