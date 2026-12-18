@@ -1,0 +1,286 @@
+{
+ "_nota": "Correcciones a base.json. Cada texto sale de DeepL pidiéndolo con más contexto (p. ej. «Filtro sepia» en vez de «Sepia») y quitando luego la palabra de contexto.",
+ "en": {
+  "Peso": "File size",
+  "Archivo": "File name",
+  "Rehacer (Ctrl+Shift+Z)": "Redo (Ctrl+Shift+Z)",
+  "Abrir fotos: puedes elegir varias a la vez, arrastrarlas o pegarlas": "Open photos: You can select multiple photos at once, drag them here, or paste them",
+  "Alejar": "Zoom out",
+  "Fotos abiertas": "Open Photos",
+  "Ajustes": "Adjustments",
+  "Sin suavizado": "No skin smoothing",
+  "Quita el suavizado y lo pintado con el pincel.": "Remove the skin smoothing and the areas painted with the brush.",
+  "Creativos": "Creative",
+  "Sin recorte ni giros": "No cropping or rotation",
+  "Vuelve a la foto entera y derecha.": "Return to the full, untilted photo.",
+  "Recortar": "Crop",
+  "Sin formato de redes ni cambio de tamaño.": "No social media formatting or resizing.",
+  "Mate": "Matte",
+  "Sepia": "Sepia",
+  "Historia / Reel": "Story / Reel",
+  "Tinte": "Tint",
+  "Enfoque": "Focus",
+  "Réflex": "SLR",
+  "Sin espejo": "Mirrorless",
+  "Película": "Film",
+  "Cine": "Cinema",
+  "Vlog cálido": "Warm Vlog",
+  "Vlog nítido": "Crisp Vlog",
+  "Color de compacta para vlog más neutro: algo frío y muy definido.": "The most neutral color profile for a compact vlogging camera: slightly cool and very sharp.",
+  "Paisaje réflex": "SLR Landscape",
+  "Cine suave": "Soft Cinema",
+  "Brillo": "Brightness",
+  "Auto": "Auto",
+  "Listas. Pulsa otra vez para guardarlas.": "They're ready. Click again to save them.",
+  "A negro": "Fade to black",
+  "A blanco": "Fade to white",
+  "Clásica": "Classic",
+  "Máquina": "Typewriter",
+  "Borde": "Border",
+  "1 clip": "1 clip",
+  "Ese punto está demasiado cerca del borde del clip. Mueve la línea blanca un poco más adentro.": "That point is too close to the edge of the video clip. Move the white line a little further in.",
+  "Tiene que quedar al menos un clip.": "There must be at least one video clip left.",
+  "Quitar voz": "Remove the recorded voice",
+  "Entero con fondo negro": "Full video with a black background",
+  "Recortar para llenar": "Crop to fill",
+  "Se ve todo el video.": "You can see the entire frame of the video.",
+  "Volemos hacia la perfección.": "Let's soar toward perfection.",
+  "Encendido: se borra al levantar el dedo. Apagado: marca con varios trazos y pulsa Borrar.": "On: It is erased when you lift your finger. Off: Draw several lines and tap \"Erase.\"",
+  "Consejo: cubre el objeto entero y un poco de su borde, y acerca la foto con dos dedos para los detalles. Sobre fondos con mucho detalle puede hacer falta repasar.": "Tip: Make sure the entire object and a little bit of its edge are in the frame, and use two fingers to zoom in for details. On backgrounds with a lot of detail, you may need to go over it again.",
+  "Se abre tu app de Correo con el mensaje listo y tú decides si lo envías. Si no se abre, pulsa «Copiar mensaje» y escríbenos a {0}. Moon no recoge datos por su cuenta.": "Your Mail app will open with the message already composed, and you can decide whether to send it. If it doesn't open, tap \"Copy Message\" and send us an email at {0}. Moon does not collect data on its own.",
+  "B/N": "B/W",
+  "{0}: volver a cero": "{0}: reset to zero",
+  "Volver a cero": "Reset the setting",
+  "Reducir al {0}%": "Reduce to {0}%",
+  "{0} (abierta)": "{0} (open)",
+  "Pone a cero solo «{0}»": "Resets only \"{0}\"",
+  "{0} fotos, tal como las dejaste": "{0} photos, just as you left them",
+  "Guardar todas ({0})": "Save all ({0})",
+  "Mover": "Move",
+  "Grabar voz": "Record Voice",
+  "Giro fino": "Fine rotation",
+  "Exposición": "Exposure",
+  "Desvanecer": "Fade",
+  "Viñeta": "Vignette",
+  "Subir": "Upward",
+  "Cámara rápida": "High speed",
+  "Luces": "Highlights",
+  "Añadiendo el video…": "Adding the video…",
+  "Enviar por correo": "Send by email",
+  "Añadir datos del aparato (sistema y su versión, e idioma) para entender mejor el problema. Nunca se envían tus fotos ni videos.": "Please include device information (operating system, version, and language) to help us better understand the problem. Your photos and videos are never sent.",
+  "¿Qué te gustaría que Moon hiciera mejor o que le faltara?": "What would you like the Moon app to do better, or what do you think it's missing?",
+  "Acercar la tira": "Zoom in on the timeline",
+  "Girar proporción": "Rotate the crop ratio",
+  "Recorte y giros": "Cropping and Rotating",
+  "Post de X": "Post for X",
+  "Borrar al soltar": "Delete when you lift your finger",
+  "Sin borrados": "No deleted items",
+  "Borrados": "Deleted items",
+  "Guardando el video… {0}%": "Saving the video… {0}%",
+  "{0} · con sonido": "{0} · with sound",
+  "{0} · sin sonido": "{0} · no sound",
+  "· {0}": "· {0}",
+  "{0} · Historia": "{0} · Story",
+  "{0} · Post": "{0} · Post",
+  "hoy": "today",
+  "ayer": "yesterday",
+  "editado {0}": "edited {0}",
+  "{0} clips": "{0} clips",
+  "Empieza otro video. Tus proyectos se conservan.": "Create another video. Your projects are saved.",
+  "foto": "photo",
+  "fotos": "photos"
+ },
+ "pt": {
+  "Peso": "Tamanho do arquivo",
+  "Archivo": "Nome do arquivo",
+  "Abrir fotos: puedes elegir varias a la vez, arrastrarlas o pegarlas": "Abrir fotos: você pode selecionar várias de uma vez, arrastá-las para cá ou colá-las",
+  "Alejar": "Afastar",
+  "Ajustes": "Ajustes",
+  "Sin suavizado": "Sem suavização da pele",
+  "Quita el suavizado y lo pintado con el pincel.": "Remova o suavizador de pele e o que foi pintado com o pincel.",
+  "Sin recorte ni giros": "Sem recorte nem rotação",
+  "Vuelve a la foto entera y derecha.": "Volte para a foto completa e sem inclinação.",
+  "Giro fino": "Ajuste fino da rotação",
+  "Sin formato de redes ni cambio de tamaño.": "Sem formatação de redes sociais nem redimensionamento.",
+  "Mate": "Fosco",
+  "Tinte": "Matiz",
+  "Enfoque": "Foco",
+  "Réflex": "Reflex",
+  "Vlog cálido": "Vlog acolhedor",
+  "Color de compacta para vlog más neutro: algo frío y muy definido.": "Cor mais neutra para uma câmera compacta de vlog: um pouco fria e bem definida.",
+  "Paisaje réflex": "Paisagem reflex",
+  "Cine suave": "Cinema suave",
+  "Auto": "Auto",
+  "Listas. Pulsa otra vez para guardarlas.": "Já estão prontas. Clique novamente para salvá-las.",
+  "A negro": "Fade para preto",
+  "A blanco": "Fade para branco",
+  "Máquina": "Máquina de escrever",
+  "Ese punto está demasiado cerca del borde del clip. Mueve la línea blanca un poco más adentro.": "Esse ponto está muito próximo da borda do clipe de vídeo. Mova a linha branca um pouco mais para dentro.",
+  "Quitar voz": "Remover a voz gravada",
+  "Entero con fondo negro": "Vídeo inteiro com fundo preto",
+  "Recortar para llenar": "Recortar para preencher",
+  "Se ve todo el video.": "Dá para ver todo o enquadramento do vídeo.",
+  "Encendido: se borra al levantar el dedo. Apagado: marca con varios trazos y pulsa Borrar.": "Ativado: é apagado ao levantar o dedo. Desativado: faça vários traços e toque em Apagar.",
+  "Consejo: cubre el objeto entero y un poco de su borde, y acerca la foto con dos dedos para los detalles. Sobre fondos con mucho detalle puede hacer falta repasar.": "Dica: enquadre o objeto inteiro e um pouco da borda dele, e amplie a foto com dois dedos para ver os detalhes. Em fundos com muitos detalhes, pode ser necessário revisar.",
+  "Se abre tu app de Correo con el mensaje listo y tú decides si lo envías. Si no se abre, pulsa «Copiar mensaje» y escríbenos a {0}. Moon no recoge datos por su cuenta.": "Seu aplicativo de e-mail será aberto com a mensagem pronta, e você decide se deseja enviá-la. Se ele não abrir, toque em “Copiar mensagem” e envie-nos um e-mail para {0}. O Moon não coleta dados por conta própria.",
+  "B/N": "P&B",
+  "{0}: volver a cero": "{0}: zerar",
+  "Volver a cero": "Zerar a configuração",
+  "Reducir al {0}%": "Reduzir para {0}%",
+  "{0} (abierta)": "{0} (aberta)",
+  "Pone a cero solo «{0}»": "Zera apenas “{0}”",
+  "{0} fotos, tal como las dejaste": "{0} fotos, exatamente como você as deixou",
+  "Guardar todas ({0})": "Salvar todas ({0})",
+  "Mover": "Mover",
+  "Grabar voz": "Gravar voz",
+  "Desvanecer": "Desvanecimento",
+  "Viñeta": "Vinheta",
+  "Subir": "Para cima",
+  "Enviar por correo": "Enviar por e-mail",
+  "Añadir datos del aparato (sistema y su versión, e idioma) para entender mejor el problema. Nunca se envían tus fotos ni videos.": "Inclua informações sobre o aparelho (sistema, versão e idioma) para que possamos entender melhor o problema. Suas fotos e vídeos nunca serão enviados.",
+  "¿Qué te gustaría que Moon hiciera mejor o que le faltara?": "O que você gostaria que o aplicativo Moon fizesse melhor ou o que falta nele?",
+  "Acercar la tira": "Aproximar a linha do tempo",
+  "Girar proporción": "Girar a proporção do recorte",
+  "Recorte y giros": "Recorte e rotação",
+  "Cálido": "Quente",
+  "Marcar sujeto": "Destacar o sujeito",
+  "Post de X": "Postagem no X",
+  "Borrar al soltar": "Apagar ao soltar o dedo",
+  "Sin borrados": "Sem itens excluídos",
+  "Borrados": "Objetos excluídos",
+  "Fotos abiertas": "Fotos que você tem abertas",
+  "Guardando el video… {0}%": "Salvando o vídeo… {0}%",
+  "{0} · con sonido": "{0} · com som",
+  "{0} · sin sonido": "{0} · sem som",
+  "· {0}": "· {0}",
+  "{0} · Historia": "{0} · História",
+  "{0} · Post": "{0} · Postagem",
+  "hoy": "hoje",
+  "ayer": "ontem",
+  "editado {0}": "editado {0}",
+  "{0} clips": "{0} clipes",
+  "Empieza otro video. Tus proyectos se conservan.": "Crie outro vídeo. Seus projetos são mantidos.",
+  "foto": "foto",
+  "fotos": "fotos"
+ },
+ "html": [
+  {
+   "es": "<b>Foto de ejemplo.</b> Abre las tuyas con «Añadir fotos»; puedes elegir varias.",
+   "en": "<b>Sample photo.</b> Upload your own photos by clicking “Add Photos”; you can select multiple photos.",
+   "pt": "<b>Foto de exemplo.</b> Abra as suas clicando em “Adicionar fotos”; você pode selecionar várias."
+  },
+  {
+   "es": "Doble clic en un ajuste lo pone a cero · <kbd>{0}</kbd>+<kbd>Z</kbd> deshace",
+   "en": "Double-clicking a setting resets it to zero · <kbd>{0}</kbd>+<kbd>Z</kbd> undoes",
+   "pt": "Clicar duas vezes em uma configuração zera o valor · <kbd>{0}</kbd>+<kbd>Z</kbd> desfaz"
+  },
+  {
+   "es": "Si algo no funciona como esperas o se te ocurre una idea, cuéntanos en <b>«Ideas y comentarios»</b>, en la pantalla de inicio. Leemos cada mensaje.",
+   "en": "If something isn't working as expected or you have an idea, let us know at <b>\"Ideas and Comments\"</b> on the home screen. We read every message.",
+   "pt": "Se algo não estiver funcionando como você espera ou se você tiver alguma ideia, conte-nos em <b>“Ideias e comentários”</b>, na tela inicial. Nós lemos todas as mensagens."
+  },
+  {
+   "es": "Cada borrado se puede deshacer con <kbd>{0}</kbd>+<kbd>Z</kbd>",
+   "en": "Each deletion can be undone with <kbd>{0}</kbd>+<kbd>Z</kbd>",
+   "pt": "Cada exclusão pode ser revertida com <kbd>{0}</kbd>+<kbd>Z</kbd>"
+  },
+  {
+   "es": "<b>{0} clips</b> unidos · duración <b>{1}</b>",
+   "en": "<b>{0} clips</b> combined · duration <b>{1}</b>",
+   "pt": "<b>{0} clipes</b> unidos · duração <b>{1}</b>"
+  },
+  {
+   "es": "<b>{0} clips</b> unidos · duración <b>{1}</b> · elegido: el {2}.º ({3})",
+   "en": "<b>{0} clips</b> combined · duration <b>{1}</b> · selected: number {2} ({3})",
+   "pt": "<b>{0} clipes</b> unidos · duração <b>{1}</b> · selecionado: o número {2} ({3})"
+  },
+  {
+   "es": "<b>1 clip</b> · duración <b>{0}</b>",
+   "en": "<b>1 clip</b> · duration <b>{0}</b>",
+   "pt": "<b>1 clipe</b> · duração <b>{0}</b>"
+  },
+  {
+   "es": "Las transiciones van entre dos clips. Añade otro video o divide este en la pestaña <b>Clips</b>.",
+   "en": "Transitions occur between two clips. Add another video or split this one in the <b>Clips</b> tab.",
+   "pt": "As transições ocorrem entre dois clipes. Adicione outro vídeo ou divida este na aba <b>Clipes</b>."
+  },
+  {
+   "es": "Paso del clip <b>{0}</b> al <b>{1}</b>. Toca otro clip en la tira para cambiar de unión.",
+   "en": "Transition from clip <b>{0}</b> to <b>{1}</b>. Tap another clip on the timeline to change the transition.",
+   "pt": "Transição do clipe <b>{0}</b> para o <b>{1}</b>. Toque em outro clipe na linha para mudar a junção."
+  },
+  {
+   "es": "Se guardará a <b>{0}</b>.",
+   "en": "It will be saved to <b>{0}</b>.",
+   "pt": "Será salvo em <b>{0}</b>."
+  },
+  {
+   "es": "{0}: el video de {1} durará <b>{2}</b>.",
+   "en": "{0}: The video for {1} will last <b>{2}</b>.",
+   "pt": "{0}: o vídeo de {1} terá duração de <b>{2}</b>."
+  },
+  {
+   "es": "{0}: el video de {1} durará <b>{2}</b>. La música no cambia de velocidad.",
+   "en": "{0}: The {1} video will last <b>{2}</b>. The music does not change speed.",
+   "pt": "{0}: o vídeo de {1} terá duração de <b>{2}</b>. A música não muda de velocidade."
+  }
+ ],
+ "frt": {
+  "en": {
+   "android": [
+    [
+     "\\bin Photos\\b",
+     "in your gallery"
+    ],
+    [
+     "\\bto Photos\\b",
+     "to your gallery"
+    ]
+   ],
+   "mac": [
+    [
+     "\\bTap\\b",
+     "Click"
+    ],
+    [
+     "\\btap\\b",
+     "click"
+    ],
+    [
+     "from your gallery",
+     "from your Mac"
+    ]
+   ]
+  },
+  "pt": {
+   "android": [
+    [
+     "no aplicativo Fotos",
+     "na galeria"
+    ],
+    [
+     "\\bem Fotos\\b",
+     "na galeria"
+    ],
+    [
+     "para o aplicativo Fotos",
+     "para a galeria"
+    ]
+   ],
+   "mac": [
+    [
+     "\\bToque\\b",
+     "Clique"
+    ],
+    [
+     "\\btoque\\b",
+     "clique"
+    ],
+    [
+     "da sua galeria",
+     "do seu Mac"
+    ]
+   ]
+  }
+ }
+}
