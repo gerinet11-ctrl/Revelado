@@ -43,6 +43,91 @@ def moon_signing_key(secret, salt = "moon-dist-cert-v1")
   OpenSSL::PKey::RSA.new(OpenSSL::ASN1::Sequence(parts.map { |v| OpenSSL::ASN1::Integer(v) }).to_der)
 end
 
+# Ficha de la tienda en varios idiomas (fastlane/ficha/<idioma>.json): nombre, subtítulo, palabras clave, descripción,
+# texto promocional, novedades y capturas. Sirve para la versión de iPhone y la de Mac (es_mac).
+# En la de Mac no se habla del iPhone ni del teléfono, y las capturas son las de fastlane/capturas/mac.
+def poner_ficha(app, version, es_mac)
+  require "json"
+  require "open-uri"
+  require "tmpdir"
+  privacidad = "https://gerinet11-ctrl.github.io/revelado/legal/privacidad.html"
+  soporte = "https://gerinet11-ctrl.github.io/revelado/legal/soporte.html"
+  fichas = Dir[File.expand_path("ficha/*.json", __dir__)].sort.map { |f| [File.basename(f, ".json"), JSON.parse(File.read(f))] }.to_h
+  UI.user_error!("Faltan las fichas en fastlane/ficha/") if fichas.empty?
+  mac_txt = lambda do |t|
+    t.to_s.gsub("tu iPhone", "tu Mac").gsub("your iPhone", "your Mac").gsub("seu iPhone", "seu Mac")
+     .gsub("en tu teléfono", "en tu Mac").gsub("on your phone", "on your Mac").gsub("no seu celular", "no seu Mac")
+     .gsub("de tu teléfono", "de tu Mac").gsub("your phone's", "your Mac's").gsub("your phone’s", "your Mac’s").gsub("do seu celular", "do seu Mac")
+  end
+
+  # 1. Nombre y subtítulo (son de la app, valen para iPhone y Mac)
+  info = app.fetch_edit_app_info
+  if info
+    ils = info.get_app_info_localizations
+    fichas.each do |loc, d|
+      attrs = { name: d["name"], subtitle: d["subtitle"], privacy_policy_url: privacidad }
+      il = ils.find { |l| l.locale == loc }
+      if il then il.update(attributes: attrs)
+      else info.create_app_info_localization(attributes: Spaceship::ConnectAPI::AppInfoLocalization.reverse_attr_mapping(attrs.merge(locale: loc)))
+      end
+      UI.success("Nombre y subtítulo (#{loc}): #{d["name"]} · #{d["subtitle"]}")
+    end
+  else
+    UI.important("La información de la app no se puede editar ahora: nombre y subtítulo sin cambiar")
+  end
+
+  # 2. Textos de la versión
+  fichas.each do |loc, d|
+    datos = { description: d["description"], keywords: d["keywords"], promotional_text: d["promotional_text"],
+              whats_new: d["whats_new"], support_url: soporte }
+    datos = datos.merge(description: mac_txt.call(datos[:description]), promotional_text: mac_txt.call(datos[:promotional_text]),
+                        whats_new: mac_txt.call(datos[:whats_new])) if es_mac
+    vl = version.get_app_store_version_localizations.find { |l| l.locale == loc }
+    if vl then vl.update(attributes: datos)
+    else version.create_app_store_version_localization(attributes: Spaceship::ConnectAPI::AppStoreVersionLocalization.reverse_attr_mapping(datos.merge(locale: loc)))
+    end
+    UI.success("Textos de la versión (#{loc})")
+  end
+
+  # 3. Capturas
+  locs = version.get_app_store_version_localizations
+  fichas.each do |loc, d|
+    vl = locs.find { |l| l.locale == loc }
+    next unless vl
+    tipo = es_mac ? "APP_DESKTOP" : (vl.get_app_screenshot_sets.map(&:screenshot_display_type).find { |t| t.start_with?("APP_IPHONE") } || "APP_IPHONE_61")
+    set = vl.get_app_screenshot_sets.find { |x| x.screenshot_display_type == tipo } || vl.create_app_screenshot_set(attributes: { screenshotDisplayType: tipo })
+    carpeta = es_mac ? "mac" : d["capturas"].to_s
+    archivos = Dir[File.expand_path("capturas/#{carpeta}/*.png", __dir__)].sort
+    ya = set.app_screenshots || []
+    reemplazar = !es_mac && d["reemplazar_capturas"] && !archivos.empty?
+    if !ya.empty? && !reemplazar
+      UI.message("Capturas (#{loc}): ya hay #{ya.length}")
+      next
+    end
+    ya.each { |s| s.delete! } if reemplazar
+    if archivos.empty?
+      # Sin capturas propias (p. ej. es-MX): se copian las de otro idioma de la misma versión
+      origen = locs.find { |l| l.locale == carpeta }
+      oset = origen && origen.get_app_screenshot_sets.find { |x| x.screenshot_display_type == tipo }
+      lista = (oset && oset.app_screenshots) || []
+      UI.user_error!("No hay capturas para #{loc} (ni en #{carpeta})") if lista.empty?
+      Dir.mktmpdir do |tmp|
+        lista.each_with_index do |s, i|
+          a = s.image_asset || {}
+          url = a["templateUrl"].to_s.sub("{w}", a["width"].to_s).sub("{h}", a["height"].to_s).sub("{f}", "png")
+          f = File.join(tmp, "#{i + 1}.png")
+          File.binwrite(f, URI.open(url, &:read))
+          set.upload_screenshot(path: f, wait_for_processing: true)
+        end
+      end
+      UI.success("Capturas (#{loc}): #{lista.length} copiadas de #{carpeta}")
+    else
+      archivos.each { |f| set.upload_screenshot(path: f, wait_for_processing: true) }
+      UI.success("Capturas (#{loc}): #{archivos.length} subidas")
+    end
+  end
+end
+
 platform :ios do
   desc "Firma Moon y la sube a TestFlight"
   lane :beta do
@@ -385,10 +470,13 @@ platform :ios do
     version.select_build(build_id: build.id)
     UI.success("Compilación #{numero} elegida")
 
-    # 3. Novedades en cada idioma de la ficha
-    version.get_app_store_version_localizations.each do |loc|
+    # 3. Ficha en todos los idiomas (FICHA=1, fastlane/ficha/) o solo las novedades en los idiomas que ya hay
+    if ENV["FICHA"] == "1"
+      poner_ficha(app, version, es_mac)
+    else version.get_app_store_version_localizations.each do |loc|
       loc.update(attributes: { whats_new: loc.locale.start_with?("en") && !novedades_en.empty? ? novedades_en : novedades })
       UI.success("Novedades escritas (#{loc.locale})")
+    end
     end
 
     # 4. Información para el revisor: la de la versión anterior si esta no tiene

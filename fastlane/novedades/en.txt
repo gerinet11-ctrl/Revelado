@@ -1,5 +1,2 @@
-What's new:
-• A tidier screen: one window never stays on top of another, and going back fully closes the editor.
-• More accurate auto captions: Moon better tells whether you're speaking Spanish or English.
-• If your iPhone asks for Photos access while saving a video, Moon tells you and waits for your answer.
-• Stability improvements.
+• Moon is now also available in English and Portuguese: the language is automatically selected based on your phone's language settings.
+• Minor stability improvements.
