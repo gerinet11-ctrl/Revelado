@@ -534,6 +534,25 @@ platform :ios do
     UI.success("ENVIADA A REVISIÓN: versión #{v.version_string} · estado #{v.app_version_state}")
   end
   desc "Descargas: pide a Apple los informes de analítica (una foto del historial y el diario) y suma las descargas"
+  desc "Muestra cómo se ve la app en la búsqueda: nombre, subtítulo, palabras clave y texto promocional por idioma"
+  lane :ficha_ver do
+    Spaceship::ConnectAPI.token = Spaceship::ConnectAPI::Token.create(
+      key_id: ENV["ASC_KEY_ID"], issuer_id: ENV["ASC_ISSUER_ID"], filepath: ENV["ASC_KEY_PATH"]
+    )
+    app = Spaceship::ConnectAPI::App.find(APP_ID)
+    app.get_app_infos.each do |info|
+      UI.message("INFO #{info.id[0, 8]} estado=#{info.app_store_state} categoría=#{(info.primary_category&.id rescue "?")}")
+      info.get_app_info_localizations.each { |l| UI.message("  NOMBRE[#{l.locale}] «#{l.name}» · SUBTÍTULO «#{l.subtitle}»") }
+    end
+    [Spaceship::ConnectAPI::Platform::IOS, Spaceship::ConnectAPI::Platform::MAC_OS].each do |pl|
+      v = app.get_app_store_versions(filter: { platform: pl }).find { |x| %w[READY_FOR_SALE READY_FOR_DISTRIBUTION].include?(x.app_version_state.to_s) }
+      next unless v
+      v.get_app_store_version_localizations.each do |l|
+        UI.message("  #{pl} #{v.version_string} [#{l.locale}] PALABRAS «#{l.keywords}» (#{l.keywords.to_s.length}) · PROMO «#{l.promotional_text}»")
+      end
+    end
+  end
+
   desc "Cómo funciona la app: fallos, sesiones, visitas a la ficha y opiniones (informes de Apple)"
   lane :uso do
     require "net/http"
