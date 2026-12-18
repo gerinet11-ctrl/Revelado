@@ -534,6 +534,81 @@ platform :ios do
     UI.success("ENVIADA A REVISIÓN: versión #{v.version_string} · estado #{v.app_version_state}")
   end
   desc "Descargas: pide a Apple los informes de analítica (una foto del historial y el diario) y suma las descargas"
+  desc "Cómo funciona la app: fallos, sesiones, visitas a la ficha y opiniones (informes de Apple)"
+  lane :uso do
+    require "net/http"
+    require "json"
+    require "zlib"
+    require "stringio"
+    Spaceship::ConnectAPI.token = Spaceship::ConnectAPI::Token.create(
+      key_id: ENV["ASC_KEY_ID"], issuer_id: ENV["ASC_ISSUER_ID"], filepath: ENV["ASC_KEY_PATH"]
+    )
+    jwt = Spaceship::ConnectAPI.token.text
+    app = Spaceship::ConnectAPI::App.find(APP_ID)
+    http = lambda do |ruta|
+      uri = URI(ruta.start_with?("http") ? ruta : "https://api.appstoreconnect.apple.com/#{ruta}")
+      req = Net::HTTP::Get.new(uri)
+      req["Authorization"] = "Bearer #{jwt}" unless ruta.start_with?("http")
+      res = Net::HTTP.start(uri.host, uri.port, use_ssl: true) { |h| h.request(req) }
+      [res.code.to_i, res.body]
+    end
+    todos = lambda do |ruta|
+      datos = []
+      while ruta
+        code, body = http.call(ruta)
+        unless code == 200 then UI.important("Apple respondió #{code} a #{ruta[0, 80]}"); break end
+        j = JSON.parse(body); datos += j["data"] || []; ruta = j.dig("links", "next")
+      end
+      datos
+    end
+    peticiones = todos.call("v1/apps/#{app.id}/analyticsReportRequests")
+    informes = peticiones.flat_map { |p| todos.call("v1/analyticsReportRequests/#{p["id"]}/reports") }
+    UI.message("INFORMES DISPONIBLES: " + informes.map { |r| r.dig("attributes", "name") }.uniq.sort.join(" | "))
+    filas_de = lambda do |patron|
+      vistos = {}; cab = nil; filas = []
+      informes.select { |r| r.dig("attributes", "name").to_s =~ patron }.each do |inf|
+        todos.call("v1/analyticsReports/#{inf["id"]}/instances").each do |ins|
+          todos.call("v1/analyticsReportInstances/#{ins["id"]}/segments").each do |seg|
+            url = seg.dig("attributes", "url"); next unless url
+            code, body = http.call(url); next unless code == 200
+            texto = (Zlib::GzipReader.new(StringIO.new(body)).read rescue body)
+            lineas = texto.force_encoding("UTF-8").lines.map { |l| l.chomp.split("\t") }
+            c = lineas.shift || []; cab ||= c
+            lineas.each { |f| k = f.join("|"); next if vistos[k]; vistos[k] = true; filas << c.zip(f).to_h }
+          end
+        end
+      end
+      [cab, filas]
+    end
+    resumen = lambda do |titulo, patron, valores, grupos|
+      cab, filas = filas_de.call(patron)
+      if filas.empty? then UI.message("#{titulo}: sin datos todavía"); next end
+      UI.message("#{titulo} — columnas: #{cab.join(", ")}")
+      valores.each do |v|
+        next unless cab.include?(v)
+        UI.success("#{titulo} · #{v}: #{filas.sum { |f| f[v].to_f }.round}")
+        grupos.each do |g|
+          next unless cab.include?(g)
+          t = Hash.new(0); filas.each { |f| t[f[g]] += f[v].to_f }
+          UI.message("   por #{g}: " + t.sort_by { |_, n| -n }.first(12).map { |k, n| "#{k}=#{n.round}" }.join(" · "))
+        end
+      end
+    end
+    resumen.call("FALLOS", /App Crashes/i, ["Crashes", "Unique Devices", "Counts"], ["App Version", "Platform", "Platform Version", "Device", "Date"])
+    resumen.call("SESIONES", /App Sessions Standard/i, ["Sessions", "Total Session Duration", "Unique Devices", "Counts"], ["Platform", "App Version", "Device", "Date"])
+    resumen.call("FICHA", /Discovery and Engagement Standard/i, ["Counts", "Unique Counts"], ["Event", "Source Type", "Page Type"])
+    resumen.call("INSTALACIONES", /Installation and Deletion Standard/i, ["Counts", "Unique Devices"], ["Event", "Platform", "App Version"])
+    # Opiniones y valoraciones en la tienda
+    resenas = todos.call("v1/apps/#{app.id}/customerReviews?limit=200&sort=-createdDate")
+    if resenas.empty?
+      UI.message("OPINIONES: ninguna escrita todavía")
+    else
+      notas = resenas.map { |r| r.dig("attributes", "rating").to_i }
+      UI.success("OPINIONES: #{resenas.length} · media #{(notas.sum.to_f / notas.length).round(1)} estrellas")
+      resenas.first(20).each { |r| a = r["attributes"]; UI.message("   #{a["rating"]}★ #{a["territory"]} #{a["createdDate"].to_s[0, 10]} · #{a["title"]} — #{a["body"].to_s[0, 200]}") }
+    end
+  end
+
   lane :descargas do
     require "net/http"
     require "json"
