@@ -1,0 +1,5 @@
+/* Textos de los permisos (traducidos con DeepL). */
+"NSSpeechRecognitionUsageDescription" = "O Moon transforma em texto o que é dito nos seus vídeos para criar legendas automáticas.";
+"NSPhotoLibraryAddUsageDescription" = "O Moon salva na sua galeria as fotos e os vídeos que você edita.";
+"NSPhotoLibraryUsageDescription" = "O Moon abre as fotos e os vídeos que você escolher para editá-los.";
+"NSMicrophoneUsageDescription" = "O Moon usa o microfone caso você decida gravar sua voz para um vídeo.";

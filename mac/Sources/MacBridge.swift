@@ -123,6 +123,9 @@ final class MacBridge: NSObject, WKScriptMessageHandlerWithReply {
                 do { call.resolve(["path": try MoonExporter.makeTestVideo(seconds: 3).path]) }
                 catch { call.reject(error.localizedDescription, "failed") }
             }
+        case "pedirResena":
+            MoonReview.pedir()
+            call.resolve()
         case "export":
             export(call)
         case "transcribe":

@@ -1,0 +1,6 @@
+/* Textos de los permisos (traducidos con DeepL). */
+"NSSpeechRecognitionUsageDescription" = "Moon pasa a texto lo que se dice en tus videos para crear subtítulos automáticos.";
+"NSPhotoLibraryAddUsageDescription" = "Moon guarda en tu galería las fotos y los videos que editas.";
+"NSPhotoLibraryUsageDescription" = "Moon abre las fotos y los videos que eliges para editarlos.";
+"NSMicrophoneUsageDescription" = "Moon usa el micrófono si decides grabar un video con sonido para editarlo.";
+"NSCameraUsageDescription" = "Moon usa la cámara si decides tomar una foto o un video para editarlo.";

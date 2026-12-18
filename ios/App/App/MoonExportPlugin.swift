@@ -20,7 +20,8 @@ public class MoonExportPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "cancel", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "clean", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "selfTestVideo", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "transcribe", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "transcribe", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "pedirResena", returnType: CAPPluginReturnPromise)
     ]
 
     private let io = DispatchQueue(label: "moon.export.io")
@@ -29,6 +30,12 @@ public class MoonExportPlugin: CAPPlugin, CAPBridgedPlugin {
     private var fraction: Double = 0
 
     private var folder: URL { MoonFileStore.shared.folder }
+
+    /// Aviso de Apple para calificar la app (Apple decide si se muestra).
+    @objc func pedirResena(_ call: CAPPluginCall) {
+        MoonReview.pedir()
+        call.resolve()
+    }
 
     @objc func ping(_ call: CAPPluginCall) {
         call.resolve(["ok": true])

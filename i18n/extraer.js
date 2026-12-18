@@ -8,7 +8,8 @@ const natural = s => {
   if (t.length < 2 || !/[A-Za-zÁÉÍÓÚáéíóúñÑ]/.test(t)) return false;
   if (/^[\w-]+$/.test(t) && !/[áéíóúñÁÉÍÓÚÑ]/.test(t) && !/^[A-ZÁÉÍÓÚ][a-záéíóúñ]+$/.test(t)) return false;   // ids, clases, palabras de código en minúscula
   if (/^(https?:|mailto:|data:|#|\.|\/|var\(|rgba?\(|url\()/.test(t)) return false;
-  if (/[{};]|=>|\bfunction\b|^\s*[\w-]+\s*:\s*[^\s]/.test(t) && !/[¿¡áéíóúñ]/.test(t)) return false;
+  const sinHuecos = t.replace(/\{\d\}/g, "");
+  if (/[{};]|=>|\bfunction\b|^\s*[\w-]+\s*:\s*[^\s]/.test(sinHuecos) && !/[¿¡áéíóúñ]/.test(t)) return false;
   if (/^[\w\s.#\[\]="':>,*()-]+$/.test(t) && !/\s[a-záéíóúñ]{2,}\s/i.test(" " + t + " ")) return false;   // selectores
   return true;
 };

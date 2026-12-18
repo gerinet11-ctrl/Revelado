@@ -53,8 +53,11 @@
   D.es.forEach(function (k, i) {
     var v = D[L][i];
     if (!v) return;
-    if (/\{\d\}/.test(k)) { var c = compile(k); pats.push([c[0], c[1], v]); } else map.set(k, v);
+    if (/\{\d\}/.test(k)) { var c = compile(k); pats.push([c[0], c[1], v, k]); } else map.set(k, v);
   });
+  // Primero los patrones más concretos (más texto fijo), para que «· {0}» no tape a «· {0} clips».
+  var fijo = function (k) { return k.replace(/\{\d\}/g, "").length; };
+  pats.sort(function (a, b) { return fijo(b[3]) - fijo(a[3]); });
   D.html.forEach(function (h) { var c = compile(norm(h.es)); html.push([c[0], c[1], h[L]]); });
   var piece = function (g) { if (g == null) return ""; var t = map.get(norm(g)); return t == null ? g : t; };
   var fill = function (tpl, m, idx) {

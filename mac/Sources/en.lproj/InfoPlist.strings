@@ -1,0 +1,5 @@
+/* Textos de los permisos (traducidos con DeepL). */
+"NSSpeechRecognitionUsageDescription" = "Moon transcribes the audio from your videos to create automatic captions.";
+"NSPhotoLibraryAddUsageDescription" = "Moon saves the photos and videos you edit to your gallery.";
+"NSPhotoLibraryUsageDescription" = "Moon opens the photos and videos you select so you can edit them.";
+"NSMicrophoneUsageDescription" = "Moon uses the microphone if you decide to record your voice for a video.";
