@@ -548,7 +548,7 @@ platform :ios do
     http = lambda do |ruta|
       uri = URI(ruta.start_with?("http") ? ruta : "https://api.appstoreconnect.apple.com/#{ruta}")
       req = Net::HTTP::Get.new(uri)
-      req["Authorization"] = "Bearer #{jwt}" unless ruta.start_with?("http")
+      req["Authorization"] = "Bearer #{jwt}" if uri.host == "api.appstoreconnect.apple.com"   # también en las páginas siguientes (vienen con la dirección completa)
       res = Net::HTTP.start(uri.host, uri.port, use_ssl: true) { |h| h.request(req) }
       [res.code.to_i, res.body]
     end
@@ -622,7 +622,7 @@ platform :ios do
     http = lambda do |metodo, ruta, cuerpo = nil|
       uri = URI(ruta.start_with?("http") ? ruta : "https://api.appstoreconnect.apple.com/#{ruta}")
       req = metodo == :post ? Net::HTTP::Post.new(uri) : Net::HTTP::Get.new(uri)
-      req["Authorization"] = "Bearer #{jwt}" unless ruta.start_with?("http")
+      req["Authorization"] = "Bearer #{jwt}" if uri.host == "api.appstoreconnect.apple.com"   # también en las páginas siguientes (vienen con la dirección completa)
       if cuerpo then req["Content-Type"] = "application/json"; req.body = JSON.generate(cuerpo) end
       res = Net::HTTP.start(uri.host, uri.port, use_ssl: true) { |h| h.request(req) }
       [res.code.to_i, res.body]
