@@ -556,7 +556,7 @@ platform :ios do
       datos = []
       while ruta
         code, body = http.call(ruta)
-        unless code == 200 then UI.important("Apple respondió #{code} a #{ruta[0, 80]}"); break end
+        unless code == 200 then UI.important("Apple respondió #{code} a #{ruta[0, 120]}: #{body.to_s[0, 300]}"); break end
         j = JSON.parse(body); datos += j["data"] || []; ruta = j.dig("links", "next")
       end
       datos
