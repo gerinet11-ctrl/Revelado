@@ -120,7 +120,11 @@
   "· {0} clips": "· {0} clips",
   "Video guardado: {0}": "Saved video: {0}",
   "En {0}.": "In {0}.",
-  "Rehacer en {0}": "Redo in {0}"
+  "Rehacer en {0}": "Redo in {0}",
+  "Atrás un fotograma": "Previous frame",
+  "Adelante un fotograma": "Next frame",
+  "Video largo: para cortar justo donde quieres, acerca la tira con la lupa ×1 o pellizcando en el trackpad encima de ella.": "Long video: To cut right where you want, zoom in on the timeline using the ×1 magnifying glass or by pinching on the trackpad over it.",
+  "Video largo: para cortar justo donde quieres, acerca la tira con la lupa ×1 o pellizcándola con dos dedos.": "Long video: To cut right where you want, zoom in on the timeline using the ×1 magnifying glass or by pinching with two fingers."
  },
  "pt": {
   "Peso": "Tamanho do arquivo",
@@ -225,7 +229,11 @@
   "· {0} clips": "· {0} clipes",
   "Video guardado: {0}": "Vídeo salvo: {0}",
   "En {0}.": "Em {0}.",
-  "Rehacer en {0}": "Refazer em {0}"
+  "Rehacer en {0}": "Refazer em {0}",
+  "Atrás un fotograma": "Um quadro atrás",
+  "Adelante un fotograma": "Avançar um quadro",
+  "Video largo: para cortar justo donde quieres, acerca la tira con la lupa ×1 o pellizcando en el trackpad encima de ella.": "Vídeo longo: para cortar exatamente onde você quiser, amplie a linha do tempo com a lupa ×1 ou fazendo um gesto de pinça no trackpad sobre ela.",
+  "Video largo: para cortar justo donde quieres, acerca la tira con la lupa ×1 o pellizcándola con dos dedos.": "Vídeo longo: para cortar exatamente onde você quiser, amplie a linha do tempo com a lupa ×1 ou pinçando-a com dois dedos."
  },
  "html": [
   {
