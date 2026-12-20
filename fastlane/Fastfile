@@ -753,7 +753,7 @@ platform :ios do
       UI.message("Petición #{tipo}: #{code == 201 ? "creada" : "Apple respondió #{code}: #{body.to_s[0, 400]}"}")
     end
     peticiones = todos.call("v1/apps/#{app.id}/analyticsReportRequests")
-    porfecha = Hash.new(0); porpais = Hash.new(0); portipo = Hash.new(0); vistos = {}
+    porfecha = Hash.new(0); porpais = Hash.new(0); portipo = Hash.new(0); nuevos = Hash.new(0); nuevosap = Hash.new(0); vistos = {}
     peticiones.each do |pet|
       UI.message("PETICIÓN #{pet.dig("attributes", "accessType")} creada")
       informes = todos.call("v1/analyticsReportRequests/#{pet["id"]}/reports?filter[category]=COMMERCE")
@@ -777,6 +777,10 @@ platform :ios do
             clave = c.join("|"); next if vistos[clave]; vistos[clave] = true   # la foto y el diario pueden repetir filas
             n = c[i_n].to_i
             porfecha[c[i_fecha]] += n; porpais[i_pais ? c[i_pais] : "?"] += n; portipo[i_tipo ? c[i_tipo] : "?"] += n
+            if i_tipo && c[i_tipo].to_s =~ /first/i
+              nuevos[i_pais ? c[i_pais] : "?"] += n
+              i_ap = cab.index("Platform") || cab.index("Device"); nuevosap[i_ap ? c[i_ap] : "?"] += n
+            end
           end
         end
       end
@@ -788,6 +792,8 @@ platform :ios do
       porfecha.sort.each { |f, n| UI.message("  #{f}: #{n}") }
       UI.message("POR TIPO: " + portipo.sort_by { |_, n| -n }.map { |k, n| "#{k}=#{n}" }.join(" · "))
       UI.message("POR PAÍS: " + porpais.sort_by { |_, n| -n }.first(15).map { |k, n| "#{k}=#{n}" }.join(" · "))
+      UI.message("NUEVOS POR PAÍS: " + nuevos.sort_by { |_, n| -n }.map { |k, n| "#{k}=#{n}" }.join(" · "))
+      UI.message("NUEVOS POR APARATO: " + nuevosap.sort_by { |_, n| -n }.map { |k, n| "#{k}=#{n}" }.join(" · "))
     end
   end
   desc "Ficha de la versión de Mac: MODO=ver (solo leer), preparar (textos, capturas, compilación y notas copiados de la de iPhone) o enviar (además, a revisión)"
