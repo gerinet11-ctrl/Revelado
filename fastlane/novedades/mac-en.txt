@@ -1,2 +1,3 @@
-• Moon is now also available in English and Portuguese: the language is automatically selected based on your Mac's language settings.
-• Minor stability improvements.
+• Precise cuts in long videos: Zoom in on the timeline until you can see about 2 seconds, using the magnifying glass or by pinching the timeline.
+• New arrows for moving the playback cursor frame by frame.
+• Short clips are easier to trim, and the clips no longer overlap when you extend one.

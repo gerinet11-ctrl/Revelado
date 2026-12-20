@@ -1,2 +1,3 @@
-• Moon ahora también está en inglés y en portugués: se elige solo según el idioma de tu teléfono.
-• Pequeñas mejoras de estabilidad.
+• Cortes precisos en videos largos: acerca la tira hasta ver unos 2 segundos, con la lupa o pellizcándola.
+• Nuevas flechas para mover la línea fotograma a fotograma.
+• Los clips cortos se recortan más fácil y los clips ya no se enciman al alargar uno.
